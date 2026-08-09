@@ -10,6 +10,7 @@ from .volume_request import (
     GeometryMode,
     GyroidVolumeRequest,
     PreviewQuality,
+    ResolutionPolicy,
     TPMSType,
     VolumeExecutionContext,
 )
@@ -21,8 +22,11 @@ REGULAR_GRID_METADATA_BYTES = 72
 
 @dataclass(frozen=True)
 class VolumeCostEstimate:
+    resolution_policy: ResolutionPolicy
+    samples_per_cell: Optional[int]
     final_resolution: Tuple[int, int, int]
     effective_resolution: Tuple[int, int, int]
+    preview_scale: float
     scalar_samples_per_field: int
     total_scalar_samples: int
     cell_count: int
@@ -76,8 +80,11 @@ def estimate_volume_cost(request: GyroidVolumeRequest) -> VolumeCostEstimate:
     preview = request.execution_context is VolumeExecutionContext.PREVIEW
     domain = request.domain
     return VolumeCostEstimate(
+        resolution_policy=selection.policy,
+        samples_per_cell=selection.samples_per_cell,
         final_resolution=selection.final_resolution,
         effective_resolution=selection.effective_resolution,
+        preview_scale=selection.scale,
         scalar_samples_per_field=samples,
         total_scalar_samples=samples * field_count,
         cell_count=cells,

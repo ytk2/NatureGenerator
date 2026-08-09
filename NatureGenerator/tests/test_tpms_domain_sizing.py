@@ -55,7 +55,11 @@ def fake_adsk_core():
         ),
         ValueInput=SimpleNamespace(
             createByString=lambda expression: SimpleNamespace(
-                value=float(expression.split()[0]) / 10.0
+                value=(
+                    float(expression.split()[0])
+                    if expression.endswith(" cm")
+                    else float(expression.split()[0]) / 10.0
+                )
             )
         ),
     )
@@ -424,17 +428,10 @@ class DomainFusionBoundaryTests(unittest.TestCase):
         )
 
     def test_default_visibility_and_effective_cells(self):
-        self.assertTrue(self.controls["width"].isVisible)
-        self.assertFalse(self.controls["cells_x"].isVisible)
         self.assertEqual(
             self.diagnostics["effective_cells_x"].text, "3"
         )
-        self.assertTrue(
-            self.diagnostics["effective_cells_x"].isVisible
-        )
-        self.assertFalse(
-            self.diagnostics["calculated_width"].isVisible
-        )
+        self.assertEqual(self.diagnostics["calculated_width"].text, "60 mm")
 
     def test_cell_mode_visibility_and_calculated_size(self):
         select(self.controls["domain_mode"], "Cell Count")
@@ -449,8 +446,6 @@ class DomainFusionBoundaryTests(unittest.TestCase):
             self.diagnostics,
             VOLUME_PARAMETER_DEFINITIONS,
         )
-        self.assertFalse(self.controls["width"].isVisible)
-        self.assertTrue(self.controls["cells_x"].isVisible)
         self.assertEqual(domain.resolved_dimensions, (60.0, 40.0, 80.0))
         self.assertEqual(
             self.diagnostics["calculated_width"].text, "60 mm"
@@ -506,6 +501,7 @@ class DomainFusionBoundaryTests(unittest.TestCase):
                 key: value for key, value in values.items()
                 if key not in (
                     "preview_quality",
+                    "resolution_policy",
                     "tpms_type",
                     "geometry_mode",
                     "boundary_mode",

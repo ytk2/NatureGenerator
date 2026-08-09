@@ -30,13 +30,21 @@ def validate_wall_thickness_resolution(request, estimate) -> float:
     )
     minimum_reliable = max(spacing) / 16.0
     if request.wall_thickness < minimum_reliable:
+        policy = "Resolution Policy {}".format(
+            estimate.resolution_policy.value
+        )
+        if estimate.samples_per_cell is not None:
+            policy += ", Samples per Cell {}".format(
+                estimate.samples_per_cell
+            )
         raise VolumeSafetyLimitError(
             "Geometry Mode Thickened with Wall Thickness {:.6g} mm, Period "
-            "{:.6g} mm, and resolution {} × {} × {} is too thin for the "
+            "{:.6g} mm, {}, and resolution {} × {} × {} is too thin for the "
             "current voxel spacing. Use at least {:.6g} mm or increase the "
             "resolution. The request would sample {:,} values.".format(
                 request.wall_thickness,
                 request.period,
+                policy,
                 resolution[0],
                 resolution[1],
                 resolution[2],
@@ -109,9 +117,16 @@ def validate_volume_cost(request, estimate):
             else ""
         )
     )
+    resolution_context = "Resolution Policy {}".format(
+        estimate.resolution_policy.value
+    )
+    if estimate.samples_per_cell is not None:
+        resolution_context += ", Samples per Cell {}".format(
+            estimate.samples_per_cell
+        )
     if estimate.total_scalar_samples > estimate.active_sample_limit:
         raise VolumeSafetyLimitError(
-            "{}{} for {} requested final resolution {} and effective "
+            "{}{} for {}, {} requested final resolution {} and effective "
             "resolution {}. "
             "The request needs {:,} scalar samples (approximately {:.2f} MiB "
             "of scalar-grid payload), exceeding the active limit of {:,}. "
@@ -120,6 +135,7 @@ def validate_volume_cost(request, estimate):
                 operation,
                 quality,
                 context,
+                resolution_context,
                 _resolution_text(estimate.final_resolution),
                 _resolution_text(estimate.effective_resolution),
                 estimate.total_scalar_samples,
@@ -132,7 +148,7 @@ def validate_volume_cost(request, estimate):
         > estimate.active_cap_triangle_limit
     ):
         raise VolumeSafetyLimitError(
-            "{}{} for {} requested final resolution {} and effective "
+            "{}{} for {}, {} requested final resolution {} and effective "
             "resolution {}. "
             "Boundary closure may require up to {:,} triangles, exceeding the "
             "active cap limit of {:,}. The request uses {:,} scalar samples "
@@ -141,6 +157,7 @@ def validate_volume_cost(request, estimate):
                 operation,
                 quality,
                 context,
+                resolution_context,
                 _resolution_text(estimate.final_resolution),
                 _resolution_text(estimate.effective_resolution),
                 estimate.estimated_cap_triangles,

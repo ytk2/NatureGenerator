@@ -113,6 +113,28 @@ show effective cells, calculated size, sample spacing, and approximate
 intervals per cell. See
 [`docs/SPRINT39_DESIGN.md`](docs/SPRINT39_DESIGN.md).
 
+Sprint 40 reorganizes TPMS Volume into native collapsible **TPMS / Geometry**,
+**Domain**, **Quality**, and **Advanced** groups and adds enabled-by-default
+**Auto Preview**. Native Fusion `inputChanged`/`executePreview` events
+coalesce effective requests without timers or threads. Transactional
+replacement retains the last valid Preview until a candidate succeeds, while
+manual Preview remains available and Apply always regenerates full-resolution
+geometry. Explicit session state preserves independent Dimensions and Cell
+Count banks. Domain Mode stores both banks in command-session state and
+recreates only the active flat
+three-control bank with fresh IDs. Display-only group changes never regenerate
+TPMS geometry.
+See
+[`docs/SPRINT40_DESIGN.md`](docs/SPRINT40_DESIGN.md).
+
+Sprint 41 adds **Resolution Policy** to TPMS Volume. **Explicit Resolution**
+remains the default and preserves Resolution X/Y/Z output. **Samples per Cell**
+derives each axis from resolved physical cell counts using
+`max(8, ceil(cells × density) + 1)`, then applies Preview Quality. Derived
+resolution is never silently clamped; existing safety limits reject excessive
+grids before allocation. See
+[`docs/SPRINT41_DESIGN.md`](docs/SPRINT41_DESIGN.md).
+
 Sprint 15 refactors Rock internally into immutable Macro Shape, Facet Layout,
 and Surface Detail stages, then adds River Stone as a parameter-only proof of
 the family architecture. It preserves the accepted Sprint 14 geometry and all

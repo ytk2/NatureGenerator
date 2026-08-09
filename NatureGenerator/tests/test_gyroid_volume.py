@@ -32,6 +32,7 @@ from volume import (
     VolumeSafetyLimitError,
     enforce_volume_sample_limit,
     estimate_volume_size,
+    select_volume_resolution,
     generate_gyroid_volume,
     validate_volume_size,
 )
@@ -81,7 +82,7 @@ class GyroidVolumeRequestTests(unittest.TestCase):
             item.parameter_id: item
             for item in VOLUME_PARAMETER_DEFINITIONS
         }
-        self.assertEqual(len(definitions), 20)
+        self.assertEqual(len(definitions), 22)
         self.assertEqual(
             definitions["preview_quality"].choices,
             (
@@ -335,6 +336,253 @@ class FakeParameterInputs:
 
 
 class VolumeFusionBoundaryTests(unittest.TestCase):
+    @staticmethod
+    def _active_domain_control(command, parameter_id):
+        prefix = "gyroidVolume_{}_".format(parameter_id)
+        matches = [
+            control for input_id, control in command.commandInputs.items.items()
+            if input_id.startswith(prefix)
+        ]
+        if len(matches) != 1:
+            raise AssertionError(
+                "expected one active {} control, found {}".format(
+                    parameter_id, len(matches)
+                )
+            )
+        return matches[0]
+
+    def test_z_flat_domain_replacement_preserves_complete_command_lifecycle(self):
+        app, ui, _, _ = fake_fusion_ui()
+        bodies = []
+        requests = []
+
+        def execute(request, build, name, record_insertion):
+            requests.append(request)
+            body = SimpleNamespace(
+                name=name, isValid=True, deleted=False
+            )
+
+            def delete():
+                body.deleted = True
+                body.isValid = False
+
+            body.deleteMe = delete
+            bodies.append(body)
+            record_insertion(0.0)
+            return SimpleNamespace(mesh=object(), digest="fixture"), body
+
+        volume_runtime._started = False
+        volume_runtime._handlers.clear()
+        volume_runtime._command_handler_groups.clear()
+        volume_runtime._preview_controllers.clear()
+        with patch.dict(sys.modules, fake_adsk_modules(app)):
+            with patch(
+                "commands.gyroid_volume.execute_tpms_volume",
+                side_effect=execute,
+            ):
+                volume_runtime.start()
+                definition = ui.commandDefinitions.itemById(
+                    volume_runtime.COMMAND_ID
+                )
+                command = FakeCommand()
+                definition.commandCreated.handlers[0].notify(
+                    SimpleNamespace(command=command)
+                )
+
+                required_ids = {
+                    volume_runtime.PREVIEW_INPUT_ID,
+                    volume_runtime.AUTO_PREVIEW_INPUT_ID,
+                    volume_runtime.PREVIEW_STATUS_INPUT_ID,
+                    volume_runtime._group_input_id("quality"),
+                    volume_runtime._group_input_id("advanced"),
+                }
+                self.assertTrue(
+                    required_ids.issubset(command.commandInputs.items)
+                )
+                self.assertTrue(command.commandInputs.items[
+                    volume_runtime.AUTO_PREVIEW_INPUT_ID
+                ].value)
+
+                command.executePreview.handlers[0].notify(
+                    SimpleNamespace(isValidResult=None)
+                )
+                self.assertEqual(len(bodies), 1)
+                self.assertFalse(bodies[0].deleted)
+
+                for parameter_id, value in (
+                    ("width", 6.5), ("depth", 4.0), ("height", 2.5)
+                ):
+                    control = self._active_domain_control(
+                        command, parameter_id
+                    )
+                    control.value = value
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=control)
+                    )
+
+                domain_mode = command.commandInputs.items[
+                    volume_runtime._parameter_input_id("domain_mode")
+                ]
+
+                def switch(label):
+                    domain_mode.selectedItem = next(
+                        item for item in domain_mode.listItems.items
+                        if item.name == label
+                    )
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=domain_mode)
+                    )
+
+                stale_width = self._active_domain_control(command, "width")
+                switch("Cell Count")
+                self.assertTrue(stale_width.deleted)
+                for parameter_id in ("width", "depth", "height"):
+                    with self.assertRaises(AssertionError):
+                        self._active_domain_control(command, parameter_id)
+                for parameter_id, value in (
+                    ("cells_x", 3), ("cells_y", 2), ("cells_z", 1)
+                ):
+                    control = self._active_domain_control(
+                        command, parameter_id
+                    )
+                    control.value = value
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=control)
+                    )
+                command.inputChanged.handlers[0].notify(
+                    SimpleNamespace(input=stale_width)
+                )
+                self.assertEqual(
+                    tuple(
+                        self._active_domain_control(command, item).value
+                        for item in ("cells_x", "cells_y", "cells_z")
+                    ),
+                    (3, 2, 1),
+                )
+
+                for _ in range(10):
+                    switch("Dimensions")
+                    self.assertEqual(
+                        tuple(
+                            self._active_domain_control(command, item).value
+                            for item in ("width", "depth", "height")
+                        ),
+                        (6.5, 4.0, 2.5),
+                    )
+                    switch("Cell Count")
+                    self.assertEqual(
+                        tuple(
+                            self._active_domain_control(command, item).value
+                            for item in ("cells_x", "cells_y", "cells_z")
+                        ),
+                        (3, 2, 1),
+                    )
+
+                switch("Dimensions")
+                for parameter_id, value in (
+                    ("width", 8.0), ("depth", 4.5), ("height", 3.0)
+                ):
+                    control = self._active_domain_control(
+                        command, parameter_id
+                    )
+                    control.value = value
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=control)
+                    )
+                switch("Cell Count")
+                for parameter_id, value in (
+                    ("cells_x", 4), ("cells_y", 3), ("cells_z", 2)
+                ):
+                    control = self._active_domain_control(
+                        command, parameter_id
+                    )
+                    control.value = value
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=control)
+                    )
+                switch("Dimensions")
+                self.assertEqual(
+                    tuple(
+                        self._active_domain_control(command, item).value
+                        for item in ("width", "depth", "height")
+                    ),
+                    (8.0, 4.5, 3.0),
+                )
+                switch("Cell Count")
+                self.assertEqual(
+                    tuple(
+                        self._active_domain_control(command, item).value
+                        for item in ("cells_x", "cells_y", "cells_z")
+                    ),
+                    (4, 3, 2),
+                )
+                self.assertTrue(
+                    required_ids.issubset(command.commandInputs.items)
+                )
+
+                resolution_policy = command.commandInputs.items[
+                    volume_runtime._parameter_input_id("resolution_policy")
+                ]
+                resolution_policy.selectedItem = next(
+                    item for item in resolution_policy.listItems.items
+                    if item.name == "Samples per Cell"
+                )
+                command.inputChanged.handlers[0].notify(
+                    SimpleNamespace(input=resolution_policy)
+                )
+                samples_per_cell = command.commandInputs.items[
+                    volume_runtime._parameter_input_id("samples_per_cell")
+                ]
+                self.assertTrue(samples_per_cell.isVisible)
+                samples_per_cell.value = 4
+                command.inputChanged.handlers[0].notify(
+                    SimpleNamespace(input=samples_per_cell)
+                )
+
+                auto = command.commandInputs.items[
+                    volume_runtime.AUTO_PREVIEW_INPUT_ID
+                ]
+                auto.value = False
+                command.inputChanged.handlers[0].notify(
+                    SimpleNamespace(input=auto)
+                )
+                command.executePreview.handlers[0].notify(
+                    SimpleNamespace(isValidResult=None)
+                )
+                self.assertEqual(len(bodies), 1)
+                preview = command.commandInputs.items[
+                    volume_runtime.PREVIEW_INPUT_ID
+                ]
+                command.inputChanged.handlers[0].notify(
+                    SimpleNamespace(input=preview)
+                )
+                command.executePreview.handlers[0].notify(
+                    SimpleNamespace(isValidResult=None)
+                )
+                self.assertEqual(len(bodies), 2)
+                self.assertEqual(
+                    sum(body.isValid for body in bodies), 1
+                )
+
+                command.execute.handlers[0].notify(SimpleNamespace())
+                self.assertEqual(len(bodies), 3)
+                self.assertEqual(
+                    sum(body.isValid for body in bodies), 1
+                )
+                self.assertFalse(bodies[2].deleted)
+                self.assertFalse(bodies[2].name.startswith(
+                    "NatureGenerator Preview"
+                ))
+                self.assertEqual(
+                    select_volume_resolution(requests[-2]).final_resolution,
+                    (17, 13, 9),
+                )
+                self.assertEqual(
+                    select_volume_resolution(requests[-1]).effective_resolution,
+                    (17, 13, 9),
+                )
+                command.destroy.handlers[0].notify(SimpleNamespace())
+
     def test_metadata_drives_all_ui_parameters(self):
         inputs = FakeParameterInputs()
         adsk_core = SimpleNamespace(
@@ -477,6 +725,61 @@ class VolumeFusionBoundaryTests(unittest.TestCase):
                 )
                 self.assertEqual(len(bodies), 1)
                 self.assertFalse(bodies[0].deleted)
+                self.assertTrue(
+                    command.commandInputs.items[
+                        volume_runtime.AUTO_PREVIEW_INPUT_ID
+                    ].value
+                )
+                self.assertEqual(
+                    [
+                        command.commandInputs.items[
+                            volume_runtime._group_input_id(group_id)
+                        ].isExpanded
+                        for group_id in (
+                            "geometry",
+                            "domain",
+                            "quality",
+                            "advanced",
+                        )
+                    ],
+                    [True, True, False, False],
+                )
+
+                diagnostic = command.commandInputs.items[
+                    volume_runtime._domain_diagnostic_input_id(
+                        "effective_cells_x"
+                    )
+                ]
+                command.inputChanged.handlers[0].notify(
+                    SimpleNamespace(input=diagnostic)
+                )
+                command.executePreview.handlers[0].notify(
+                    SimpleNamespace(isValidResult=None)
+                )
+                self.assertEqual(len(bodies), 1)
+
+                width = self._active_domain_control(command, "width")
+                width.value = 0.0
+                command.inputChanged.handlers[0].notify(
+                    SimpleNamespace(input=width)
+                )
+                self.assertFalse(bodies[0].deleted)
+                self.assertEqual(ui.messages, [])
+                self.assertIn(
+                    "invalid input",
+                    command.commandInputs.items[
+                        volume_runtime.PREVIEW_STATUS_INPUT_ID
+                    ].text,
+                )
+                width.value = 6.0
+                command.inputChanged.handlers[0].notify(
+                    SimpleNamespace(input=width)
+                )
+                command.executePreview.handlers[0].notify(
+                    SimpleNamespace(isValidResult=None)
+                )
+                self.assertEqual(len(bodies), 1)
+                self.assertFalse(bodies[0].deleted)
 
                 tpms_type = command.commandInputs.items[
                     volume_runtime._parameter_input_id("tpms_type")
@@ -488,7 +791,12 @@ class VolumeFusionBoundaryTests(unittest.TestCase):
                 command.inputChanged.handlers[0].notify(
                     SimpleNamespace(input=tpms_type)
                 )
+                self.assertFalse(bodies[0].deleted)
+                command.executePreview.handlers[0].notify(
+                    SimpleNamespace(isValidResult=None)
+                )
                 self.assertTrue(bodies[0].deleted)
+                self.assertFalse(bodies[1].deleted)
 
                 preview_quality = command.commandInputs.items[
                     volume_runtime._parameter_input_id("preview_quality")
@@ -500,7 +808,12 @@ class VolumeFusionBoundaryTests(unittest.TestCase):
                 command.inputChanged.handlers[0].notify(
                     SimpleNamespace(input=preview_quality)
                 )
-                self.assertTrue(bodies[0].deleted)
+                self.assertFalse(bodies[1].deleted)
+                command.executePreview.handlers[0].notify(
+                    SimpleNamespace(isValidResult=None)
+                )
+                self.assertFalse(bodies[1].deleted)
+                self.assertEqual(len(bodies), 2)
 
                 phase_values = {
                     "phase_x": 0.31,
@@ -521,15 +834,13 @@ class VolumeFusionBoundaryTests(unittest.TestCase):
                 command.inputChanged.handlers[0].notify(
                     SimpleNamespace(input=boundary_mode)
                 )
-                self.assertTrue(bodies[0].deleted)
-                command.inputChanged.handlers[0].notify(
-                    SimpleNamespace(input=preview_input)
-                )
+                self.assertFalse(bodies[1].deleted)
                 command.executePreview.handlers[0].notify(
                     SimpleNamespace(isValidResult=None)
                 )
-                self.assertEqual(len(bodies), 2)
-                self.assertTrue(bodies[1].mesh.statistics().is_watertight)
+                self.assertEqual(len(bodies), 3)
+                self.assertTrue(bodies[1].deleted)
+                self.assertTrue(bodies[2].mesh.statistics().is_watertight)
 
                 geometry_mode = command.commandInputs.items[
                     volume_runtime._parameter_input_id("geometry_mode")
@@ -544,40 +855,36 @@ class VolumeFusionBoundaryTests(unittest.TestCase):
                 command.inputChanged.handlers[0].notify(
                     SimpleNamespace(input=geometry_mode)
                 )
-                self.assertTrue(bodies[1].deleted)
+                self.assertFalse(bodies[2].deleted)
                 self.assertTrue(wall_thickness.isVisible)
-                command.inputChanged.handlers[0].notify(
-                    SimpleNamespace(input=preview_input)
-                )
                 command.executePreview.handlers[0].notify(
                     SimpleNamespace(isValidResult=None)
                 )
-                self.assertEqual(len(bodies), 3)
-                self.assertTrue(bodies[2].mesh.statistics().is_watertight)
+                self.assertEqual(len(bodies), 4)
+                self.assertTrue(bodies[2].deleted)
+                self.assertTrue(bodies[3].mesh.statistics().is_watertight)
 
                 wall_thickness.value = 0.15
                 command.inputChanged.handlers[0].notify(
                     SimpleNamespace(input=wall_thickness)
                 )
-                self.assertTrue(bodies[2].deleted)
-                command.inputChanged.handlers[0].notify(
-                    SimpleNamespace(input=preview_input)
-                )
+                self.assertFalse(bodies[3].deleted)
                 command.executePreview.handlers[0].notify(
                     SimpleNamespace(isValidResult=None)
                 )
-                self.assertEqual(len(bodies), 4)
-                self.assertTrue(bodies[3].mesh.statistics().is_watertight)
+                self.assertEqual(len(bodies), 5)
+                self.assertTrue(bodies[3].deleted)
+                self.assertTrue(bodies[4].mesh.statistics().is_watertight)
 
                 command.execute.handlers[0].notify(SimpleNamespace())
-                self.assertTrue(bodies[3].deleted)
-                self.assertEqual(len(bodies), 5)
+                self.assertTrue(bodies[4].deleted)
+                self.assertEqual(len(bodies), 6)
                 self.assertEqual(
-                    bodies[4].name, "NatureGenerator — TPMS — Schwarz P"
+                    bodies[5].name, "NatureGenerator — TPMS — Schwarz P"
                 )
 
                 command.destroy.handlers[0].notify(SimpleNamespace())
-                self.assertFalse(bodies[4].deleted)
+                self.assertFalse(bodies[5].deleted)
 
                 second_command = FakeCommand()
                 definition.commandCreated.handlers[0].notify(
@@ -601,3 +908,127 @@ class VolumeFusionBoundaryTests(unittest.TestCase):
                 stop_owned = bodies[-1]
                 volume_runtime.stop()
                 self.assertTrue(stop_owned.deleted)
+
+    def test_policy_restores_but_group_events_are_strictly_display_only(self):
+        import importlib
+
+        from commands.gyroid_volume import execute_tpms_volume
+
+        volume_builder_runtime = importlib.import_module(
+            "fusion.volume_mesh_builder"
+        )
+
+        app, ui, _, _ = fake_fusion_ui()
+        bodies = []
+
+        def build(mesh, name):
+            created = SimpleNamespace(
+                name=name, isValid=True, deleted=False, mesh=mesh
+            )
+
+            def delete():
+                created.deleted = True
+                created.isValid = False
+
+            created.deleteMe = delete
+            bodies.append(created)
+            return created
+
+        volume_runtime._started = False
+        volume_runtime._handlers.clear()
+        volume_runtime._command_handler_groups.clear()
+        volume_runtime._preview_controllers.clear()
+        with patch.dict(sys.modules, fake_adsk_modules(app)):
+            with patch(
+                "commands.gyroid_volume.execute_tpms_volume",
+                wraps=execute_tpms_volume,
+            ) as generate:
+                with patch.object(
+                    volume_builder_runtime.VolumeMeshBuilder,
+                    "build",
+                    side_effect=build,
+                ):
+                    volume_runtime.start()
+                    definition = ui.commandDefinitions.itemById(
+                        volume_runtime.COMMAND_ID
+                    )
+                    command = FakeCommand()
+                    definition.commandCreated.handlers[0].notify(
+                        SimpleNamespace(command=command)
+                    )
+                    for axis in ("x", "y", "z"):
+                        command.commandInputs.items[
+                            volume_runtime._parameter_input_id(
+                                "resolution_{}".format(axis)
+                            )
+                        ].value = 8
+
+                    preview_input = command.commandInputs.items[
+                        volume_runtime.PREVIEW_INPUT_ID
+                    ]
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=preview_input)
+                    )
+                    command.executePreview.handlers[0].notify(
+                        SimpleNamespace(isValidResult=None)
+                    )
+                    self.assertEqual(generate.call_count, 1)
+
+                    auto = command.commandInputs.items[
+                        volume_runtime.AUTO_PREVIEW_INPUT_ID
+                    ]
+                    auto.value = False
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=auto)
+                    )
+                    bodies[-1].isValid = False
+                    command.executePreview.handlers[0].notify(
+                        SimpleNamespace(isValidResult=None)
+                    )
+                    self.assertEqual(generate.call_count, 1)
+                    self.assertEqual(len(bodies), 2)
+                    self.assertTrue(bodies[-1].isValid)
+
+                    advanced = command.commandInputs.items[
+                        volume_runtime._group_input_id("advanced")
+                    ]
+                    advanced.isExpanded = True
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=advanced)
+                    )
+                    bodies[-1].isValid = False
+                    command.executePreview.handlers[0].notify(
+                        SimpleNamespace(isValidResult=None)
+                    )
+                    self.assertEqual(generate.call_count, 1)
+                    self.assertEqual(len(bodies), 2)
+                    self.assertFalse(bodies[-1].isValid)
+
+                    phase_x = command.commandInputs.items[
+                        volume_runtime._parameter_input_id("phase_x")
+                    ]
+                    phase_x.value = 0.25
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=phase_x)
+                    )
+                    self.assertIn(
+                        "outdated",
+                        command.commandInputs.items[
+                            volume_runtime.PREVIEW_STATUS_INPUT_ID
+                        ].text,
+                    )
+                    command.executePreview.handlers[0].notify(
+                        SimpleNamespace(isValidResult=None)
+                    )
+                    self.assertEqual(generate.call_count, 1)
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=preview_input)
+                    )
+                    command.executePreview.handlers[0].notify(
+                        SimpleNamespace(isValidResult=None)
+                    )
+                    self.assertEqual(generate.call_count, 2)
+                    self.assertTrue(bodies[-2].deleted)
+                    self.assertTrue(bodies[-1].isValid)
+                    volume_runtime.stop()
+                    self.assertTrue(bodies[-1].deleted)

@@ -83,22 +83,80 @@ class FakeListItems:
         return True
 
 
+class FakeIntegerSpinner:
+    """Model Fusion's separate hidden value and visible presentation."""
+
+    def __init__(
+        self, input_id, name, minimum, maximum, step, initial
+    ):
+        self.id = input_id
+        self.name = name
+        self.unit = ""
+        self.minimumValue = minimum
+        self.maximumValue = maximum
+        self.spinStep = step
+        self._value = initial
+        self._is_visible = True
+        self.visibleValue = initial
+
+    @property
+    def value(self):
+        return self._value
+
+    @value.setter
+    def value(self, value):
+        self._value = value
+        if self._is_visible:
+            self.visibleValue = value
+
+    @property
+    def isVisible(self):
+        return self._is_visible
+
+    @isVisible.setter
+    def isVisible(self, value):
+        self._is_visible = bool(value)
+
+
 class FakeCommandInputs:
-    def __init__(self):
-        self.items = {}
+    def __init__(self, items=None):
+        self.items = {} if items is None else items
+
+    def _retain(self, result):
+        result.deleted = False
+
+        def delete():
+            result.deleted = True
+            self.items.pop(result.id, None)
+            return True
+
+        result.deleteMe = delete
+        self.items[result.id] = result
+        return result
+
+    def addGroupCommandInput(self, input_id, name):
+        result = SimpleNamespace(
+            id=input_id,
+            name=name,
+            isExpanded=False,
+            children=FakeCommandInputs(self.items),
+        )
+        return self._retain(result)
 
     def addDropDownCommandInput(self, input_id, name, style):
         result = SimpleNamespace(id=input_id, name=name, selectedItem=None)
         result.listItems = FakeListItems(result)
-        self.items[input_id] = result
-        return result
+        return self._retain(result)
 
     def addValueInput(self, input_id, name, unit, initial):
         result = SimpleNamespace(
-            id=input_id, name=name, unit=unit, value=initial.value
+            id=input_id,
+            name=name,
+            unit=unit,
+            value=initial.value,
+            initialExpression=getattr(initial, "expression", None),
         )
-        self.items[input_id] = result
-        return result
+        return self._retain(result)
 
     def addFloatSpinnerCommandInput(
         self, input_id, name, unit, minimum, maximum, step, initial
@@ -112,16 +170,15 @@ class FakeCommandInputs:
             spinStep=step,
             value=initial,
         )
-        self.items[input_id] = result
-        return result
+        return self._retain(result)
 
     def addIntegerSpinnerCommandInput(
         self, input_id, name, minimum, maximum, step, initial
     ):
-        result = self.addFloatSpinnerCommandInput(
-            input_id, name, "", minimum, maximum, step, initial
+        result = FakeIntegerSpinner(
+            input_id, name, minimum, maximum, step, initial
         )
-        return result
+        return self._retain(result)
 
     def addTextBoxCommandInput(
         self, input_id, name, text, rows, is_read_only
@@ -133,15 +190,13 @@ class FakeCommandInputs:
             numRows=rows,
             isReadOnly=is_read_only,
         )
-        self.items[input_id] = result
-        return result
+        return self._retain(result)
 
     def addBoolValueInput(self, input_id, name, is_checkbox, resource, initial):
         result = SimpleNamespace(
             id=input_id, name=name, value=initial, isCheckBox=is_checkbox
         )
-        self.items[input_id] = result
-        return result
+        return self._retain(result)
 
 
 class FakeCommand:
@@ -175,7 +230,11 @@ def fake_adsk_modules(app):
     core.DropDownStyles = SimpleNamespace(TextListDropDownStyle="text-list")
     core.ValueInput = SimpleNamespace(
         createByString=lambda expression: SimpleNamespace(
-            value=float(expression.split()[0]) / 10.0
+            value=(
+                float(expression.split()[0])
+                if expression.endswith(" cm")
+                else float(expression.split()[0]) / 10.0
+            )
         )
     )
     adsk.core = core

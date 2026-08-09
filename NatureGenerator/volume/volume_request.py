@@ -38,6 +38,11 @@ class PreviewQuality(Enum):
     FINAL = "final"
 
 
+class ResolutionPolicy(Enum):
+    EXPLICIT = "explicit"
+    SAMPLES_PER_CELL = "samples_per_cell"
+
+
 class TPMSType(Enum):
     GYROID = "gyroid"
     SCHWARZ_P = "schwarz_p"
@@ -115,6 +120,16 @@ class VolumeParameterDefinition:
 
 
 VOLUME_PARAMETER_DEFINITIONS: Tuple[VolumeParameterDefinition, ...] = (
+    VolumeParameterDefinition(
+        "resolution_policy",
+        "Resolution Policy",
+        "enum",
+        "explicit",
+        choices=(
+            ("explicit", "Explicit Resolution"),
+            ("samples_per_cell", "Samples per Cell"),
+        ),
+    ),
     VolumeParameterDefinition(
         "preview_quality",
         "Preview Quality",
@@ -224,9 +239,22 @@ VOLUME_PARAMETER_DEFINITIONS: Tuple[VolumeParameterDefinition, ...] = (
     ),
     VolumeParameterDefinition("period", "Period", "length", 20.0, 1.0, 500.0, "mm"),
     VolumeParameterDefinition("iso_value", "Iso Value", "float", 0.0, -1.5, 1.5),
-    VolumeParameterDefinition("resolution_x", "Resolution X", "integer", 40, 8, 160),
-    VolumeParameterDefinition("resolution_y", "Resolution Y", "integer", 40, 8, 160),
-    VolumeParameterDefinition("resolution_z", "Resolution Z", "integer", 40, 8, 160),
+    VolumeParameterDefinition(
+        "resolution_x", "Resolution X", "integer", 40, 8, 160,
+        visible_when=("resolution_policy", ("explicit",)),
+    ),
+    VolumeParameterDefinition(
+        "resolution_y", "Resolution Y", "integer", 40, 8, 160,
+        visible_when=("resolution_policy", ("explicit",)),
+    ),
+    VolumeParameterDefinition(
+        "resolution_z", "Resolution Z", "integer", 40, 8, 160,
+        visible_when=("resolution_policy", ("explicit",)),
+    ),
+    VolumeParameterDefinition(
+        "samples_per_cell", "Samples per Cell", "integer", 12, 4, 64,
+        visible_when=("resolution_policy", ("samples_per_cell",)),
+    ),
     VolumeParameterDefinition("phase_x", "Phase X", "float", 0.0, -6.283, 6.283, "rad"),
     VolumeParameterDefinition("phase_y", "Phase Y", "float", 0.0, -6.283, 6.283, "rad"),
     VolumeParameterDefinition("phase_z", "Phase Z", "float", 0.0, -6.283, 6.283, "rad"),
@@ -263,6 +291,8 @@ class GyroidVolumeRequest:
     cells_x: int = 1
     cells_y: int = 1
     cells_z: int = 1
+    resolution_policy: ResolutionPolicy = ResolutionPolicy.EXPLICIT
+    samples_per_cell: int = 12
     _domain: DomainDefinition = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -271,6 +301,7 @@ class GyroidVolumeRequest:
             raw = getattr(self, definition.parameter_id)
             enum_type = {
                 "preview_quality": PreviewQuality,
+                "resolution_policy": ResolutionPolicy,
                 "tpms_type": TPMSType,
                 "geometry_mode": GeometryMode,
                 "domain_mode": DomainMode,
@@ -315,6 +346,7 @@ class GyroidVolumeRequest:
         for name, value in values.items():
             enum_type = {
                 "preview_quality": PreviewQuality,
+                "resolution_policy": ResolutionPolicy,
                 "tpms_type": TPMSType,
                 "geometry_mode": GeometryMode,
                 "domain_mode": DomainMode,
