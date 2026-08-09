@@ -57,6 +57,7 @@ from .volume_request import (
     GeometryMode,
     GyroidVolumeRequest,
     PreviewQuality,
+    ResolutionPolicy,
     TPMSType,
     TPMSVolumeRequest,
     VOLUME_PARAMETER_DEFINITIONS,
@@ -73,7 +74,12 @@ from .tpms_field import (
 from .resolution_policy import (
     PREVIEW_QUALITY_SCALES,
     VolumeResolutionSelection,
+    derive_samples_per_cell_resolution,
     select_volume_resolution,
+)
+from .preview_identity import (
+    TPMSPreviewIdentity,
+    preview_request_identity,
 )
 from .timings import VolumeGenerationTimings
 from .voxel_grid import VoxelGrid
@@ -262,6 +268,7 @@ __all__ = [
     "DomainDefinition",
     "DomainSizingError",
     "PreviewQuality",
+    "ResolutionPolicy",
     "TPMSType",
     "TPMSVolumeRequest",
     "TPMSVolumeResult",
@@ -319,5 +326,8 @@ __all__ = [
     "sample_thickened_band_grids",
     "PREVIEW_QUALITY_SCALES",
     "select_volume_resolution",
+    "derive_samples_per_cell_resolution",
+    "TPMSPreviewIdentity",
+    "preview_request_identity",
     "resolve_domain",
 ]

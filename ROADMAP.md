@@ -303,6 +303,43 @@ See [SPRINT38_DESIGN.md](docs/SPRINT38_DESIGN.md).
 
 See [SPRINT39_DESIGN.md](docs/SPRINT39_DESIGN.md).
 
+**Sprint 40 — Interactive TPMS UI/UX**
+
+- organize TPMS inputs into four native collapsible Fusion groups
+- add enabled-by-default Auto Preview through native Fusion events
+- coalesce identical effective requests without timers or background work
+- retain the last valid Preview through transactional candidate replacement
+- keep manual retry and always regenerate full-resolution Apply output
+- preserve every released TPMS geometry and product regression
+- keep both Domain parameter banks in command-session state and recreate only
+  the active flat controls with fresh Fusion IDs
+
+See [SPRINT40_DESIGN.md](docs/SPRINT40_DESIGN.md).
+
+Real Fusion acceptance confirmed Preview generation, millimeter Dimensions,
+and independent Domain-bank value retention. Preview loss on native group
+expansion and remaining Domain-control replacement UX concerns are recorded as
+deferred host-integration limitations rather than blocking later core work.
+
+**Sprint 41 — TPMS Samples per Cell Resolution**
+
+- add an explicit Samples per Cell resolution policy for TPMS Volume
+- derive each axis resolution from the resolved physical cell count
+- keep the existing independent Resolution X/Y/Z policy as the default
+- apply Preview Quality only after resolving the requested sampling policy
+- preserve deterministic geometry, safety checks, and full-quality Apply
+- keep the work Fusion-independent below the existing command adapter
+- defer Selected Body clipping, BRep conversion, remeshing, and Sprint 40
+  host-UI stabilization
+
+See [SPRINT41_PLAN.md](SPRINT41_PLAN.md).
+See [SPRINT41_DESIGN.md](docs/SPRINT41_DESIGN.md).
+
+Real Fusion acceptance passed on macOS: derived Preview and Apply resolutions,
+policy-specific value retention, full-resolution Apply, and oversized
+pre-allocation safety rejection were observed. The previously deferred Sprint
+40 Cell Count bank synchronization behavior remains recorded separately.
+
 ## Candidate Future Work
 
 - additional Procedural Lab geometry operators and variable stack workflows
@@ -315,7 +352,8 @@ See [SPRINT39_DESIGN.md](docs/SPRINT39_DESIGN.md).
 - Additional generators and presets:
   - richer Coral models, including possible Gray-Scott growth
 - Bark v2: longitudinal crack and plate-based surface model
-- Safely debounced automatic preview when a host-supported timer is proven
+- optional host-supported time-based Preview debounce, if Fusion later exposes
+  a safe event primitive
 - Release packaging or installer
 - Gallery and demonstration assets backed by real Fusion captures
 - Root v2 exploration: more natural branching angles, hierarchical thickness,

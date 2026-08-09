@@ -138,10 +138,47 @@ Sprint 39 adds a Fusion-independent `DomainDefinition` before cost estimation.
 Dimensions or integer Cell Count plus Period into resolved Width, Depth, Height,
 effective cells, and centered bounds. Downstream sampling, thickness checks,
 extraction, closure, and result reporting consume only that immutable resolved
-domain. Fusion retains both input banks and changes visibility rather than
-recreating controls; Period is shared. Resolution remains an independent sample
+domain. Fusion retains both input banks in Python command-session state and
+shows one replaceable flat bank; Period is shared. Resolution remains an independent sample
 count, so period-aligned bounds are not claimed to have node-aligned boundary
 tessellation.
+
+Sprint 40 separates TPMS interaction state into a Fusion-independent immutable
+`TPMSPreviewIdentity` and synchronous `TPMSPreviewCoordinator`. The identity
+uses resolved domain and effective Preview resolution, excluding diagnostics
+and inactive banks. Fusion's native `inputChanged` event records the newest
+valid request and its native `executePreview` event consumes it; no timer,
+thread, async work, polling, or event-loop pumping is used.
+
+The TPMS Fusion layer builds metadata controls inside four top-level native
+`GroupCommandInput` containers. Domain stays flat: Domain Mode, exactly one
+three-control sizing bank, shared Period, and read-only diagnostics. Mode
+switching snapshots the outgoing controls, deletes only those three controls,
+and creates the destination controls directly from authoritative Python state.
+Every replacement uses generation-specific Fusion IDs while semantic parameter
+names remain stable in the state and request layers. Events from removed IDs
+are ignored. Failed creation never replaces authoritative state or requests
+Preview.
+Input-event classification separates geometry, Preview policy, native group
+display state, and diagnostics before prefix routing.
+`GyroidVolumePreviewController` owns current and candidate bodies
+transactionally: candidate insertion succeeds before the previous body is
+deleted. It also retains the current immutable mesh so a Fusion-invalidated
+Preview transaction can be restored without core regeneration. Apply remains a
+separate full-resolution generation and removes temporary ownership only after
+permanent insertion succeeds. Geometry modules remain unaware of UI state and
+Autodesk APIs.
+
+Sprint 41 extends the Fusion-independent resolution stage with
+`ResolutionPolicy`. Explicit mode forwards the released `request.resolution`.
+Samples per Cell derives full sample-point counts from
+`DomainDefinition.effective_cell_counts` using
+`max(8, ceil(cells × samples_per_cell) + 1)`. Preview Quality scales only this
+resolved full shape; Apply uses it unchanged. `VolumeCostEstimate` records the
+policy, optional density, full/effective shapes, scale, spacing, intervals per
+cell, samples, memory, and cap estimate before any scalar-grid allocation.
+Preview identity continues to compare effective geometry rather than policy
+labels or inactive controls.
 
 ### Nature presets (`presets/`)
 
