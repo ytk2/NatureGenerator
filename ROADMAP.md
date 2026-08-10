@@ -342,6 +342,18 @@ pre-allocation safety rejection were observed. The previously deferred Sprint
 
 ## Candidate Future Work
 
+**Sprint 42 — TPMS Fusion UI Stabilization**
+
+- synchronize only the displayed active Domain bank at edit and request
+  boundaries
+- update Cell Count diagnostics and Preview/Apply from committed live values
+- restore Fusion-invalidated Preview bodies after native group events from the
+  cached mesh without rerunning TPMS generation
+- preserve all Sprint 38–41 geometry and resolution behavior
+
+See [SPRINT42_PLAN.md](SPRINT42_PLAN.md) and
+[SPRINT42_DESIGN.md](docs/SPRINT42_DESIGN.md).
+
 - additional Procedural Lab geometry operators and variable stack workflows
 - optional TPMS BRep conversion, remeshing, and print analysis
 

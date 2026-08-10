@@ -351,6 +351,322 @@ class VolumeFusionBoundaryTests(unittest.TestCase):
             )
         return matches[0]
 
+    def test_cell_count_live_values_drive_diagnostics_preview_and_apply(self):
+        import importlib
+
+        from commands.gyroid_volume import execute_tpms_volume
+
+        volume_builder_runtime = importlib.import_module(
+            "fusion.volume_mesh_builder"
+        )
+        app, ui, _, _ = fake_fusion_ui()
+        requests = []
+
+        class LaggingEventControl:
+            """Expose the event value once, then stale semantic readback."""
+
+            def __init__(self, input_id, event_value, stale_value):
+                self.id = input_id
+                self._event_value = event_value
+                self._readback = stale_value
+                self._reads = 0
+                self.visibleValue = event_value
+
+            @property
+            def value(self):
+                self._reads += 1
+                return (
+                    self._event_value
+                    if self._reads == 1
+                    else self._readback
+                )
+
+            def commit(self):
+                self._readback = self._event_value
+
+        def execute(request_value, *args, **kwargs):
+            requests.append(request_value)
+            return execute_tpms_volume(request_value, *args, **kwargs)
+
+        def build(mesh, name):
+            created = SimpleNamespace(
+                name=name, isValid=True, deleted=False, mesh=mesh
+            )
+            created.deleteMe = lambda: (
+                setattr(created, "deleted", True),
+                setattr(created, "isValid", False),
+            )
+            return created
+
+        volume_runtime._started = False
+        volume_runtime._handlers.clear()
+        volume_runtime._command_handler_groups.clear()
+        volume_runtime._preview_controllers.clear()
+        with patch.dict(sys.modules, fake_adsk_modules(app)):
+            with patch(
+                "commands.gyroid_volume.execute_tpms_volume",
+                side_effect=execute,
+            ):
+                with patch.object(
+                    volume_builder_runtime.VolumeMeshBuilder,
+                    "build",
+                    side_effect=build,
+                ):
+                    volume_runtime.start()
+                    definition = ui.commandDefinitions.itemById(
+                        volume_runtime.COMMAND_ID
+                    )
+                    command = FakeCommand()
+                    definition.commandCreated.handlers[0].notify(
+                        SimpleNamespace(command=command)
+                    )
+                    auto = command.commandInputs.items[
+                        volume_runtime.AUTO_PREVIEW_INPUT_ID
+                    ]
+                    auto.value = False
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=auto)
+                    )
+                    domain_mode = command.commandInputs.items[
+                        volume_runtime._parameter_input_id("domain_mode")
+                    ]
+                    domain_mode.selectedItem = next(
+                        item for item in domain_mode.listItems.items
+                        if item.name == "Cell Count"
+                    )
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=domain_mode)
+                    )
+                    lagging_controls = []
+                    for parameter_id, value in (
+                        ("cells_x", 4), ("cells_y", 2), ("cells_z", 1)
+                    ):
+                        control = self._active_domain_control(
+                            command, parameter_id
+                        )
+                        event_control = LaggingEventControl(
+                            control.id, value, control.value
+                        )
+                        lagging_controls.append(
+                            (parameter_id, event_control, control)
+                        )
+                        command.inputChanged.handlers[0].notify(
+                            SimpleNamespace(input=event_control)
+                        )
+                    changed_handler = command.inputChanged.handlers[0]
+                    self.assertEqual(
+                        changed_handler.bank_state.cell_counts,
+                        {"cells_x": 4, "cells_y": 2, "cells_z": 1},
+                    )
+                    self.assertEqual(
+                        changed_handler.coordinator.pending.request
+                        .resolved_dimensions,
+                        (80.0, 40.0, 20.0),
+                    )
+                    self.assertEqual(
+                        command.commandInputs.items[
+                            volume_runtime._domain_diagnostic_input_id(
+                                "calculated_width"
+                            )
+                        ].text,
+                        "80 mm",
+                    )
+                    for axis, expected in (
+                        ("x", "80 mm"), ("y", "40 mm"), ("z", "20 mm")
+                    ):
+                        self.assertEqual(
+                            command.commandInputs.items[
+                                volume_runtime._domain_diagnostic_input_id(
+                                    "calculated_{}".format(
+                                        {"x": "width", "y": "depth", "z": "height"}[axis]
+                                    )
+                                )
+                            ].text,
+                            expected,
+                        )
+                    for parameter_id, event_control, live_control in (
+                        lagging_controls
+                    ):
+                        event_control.commit()
+                        live_control.value = event_control.value
+                        live_control.visibleValue = event_control.value
+                        changed_handler.parameter_inputs[
+                            parameter_id
+                        ] = live_control
+
+                    domain_mode.selectedItem = next(
+                        item for item in domain_mode.listItems.items
+                        if item.name == "Dimensions"
+                    )
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=domain_mode)
+                    )
+                    dimension_events = []
+                    for parameter_id, value in (
+                        ("width", 8.0), ("depth", 4.0), ("height", 2.0)
+                    ):
+                        control = self._active_domain_control(
+                            command, parameter_id
+                        )
+                        event_control = LaggingEventControl(
+                            control.id, value, control.value
+                        )
+                        dimension_events.append(
+                            (parameter_id, event_control, control)
+                        )
+                        command.inputChanged.handlers[0].notify(
+                            SimpleNamespace(input=event_control)
+                        )
+                    self.assertEqual(
+                        changed_handler.bank_state.dimensions,
+                        {"width": 8.0, "depth": 4.0, "height": 2.0},
+                    )
+                    self.assertEqual(
+                        changed_handler.coordinator.pending.request
+                        .resolved_dimensions,
+                        (80.0, 40.0, 20.0),
+                    )
+                    for axis, expected in (("x", "4"), ("y", "2"), ("z", "1")):
+                        self.assertEqual(
+                            command.commandInputs.items[
+                                volume_runtime._domain_diagnostic_input_id(
+                                    "effective_cells_{}".format(axis)
+                                )
+                            ].text,
+                            expected,
+                        )
+                    for parameter_id, event_control, live_control in (
+                        dimension_events
+                    ):
+                        event_control.commit()
+                        live_control.value = event_control.value
+                        live_control.visibleValue = event_control.value
+                        changed_handler.parameter_inputs[
+                            parameter_id
+                        ] = live_control
+
+                    target = {
+                        "width": 6.5,
+                        "depth": 4.0,
+                        "height": 2.5,
+                    }
+                    expected_effective = {
+                        "x": "3.25", "y": "2", "z": "1.25"
+                    }
+                    orders = (
+                        ("depth", "height", "width"),
+                        ("width", "height", "depth"),
+                        ("width", "depth", "height"),
+                    )
+                    for order in orders:
+                        for parameter_id in order[:-1]:
+                            control = self._active_domain_control(
+                                command, parameter_id
+                            )
+                            control.value = target[parameter_id]
+                            control.visibleValue = target[parameter_id]
+                            command.inputChanged.handlers[0].notify(
+                                SimpleNamespace(input=control)
+                            )
+                        last_parameter = order[-1]
+                        live_control = self._active_domain_control(
+                            command, last_parameter
+                        )
+                        last_event = LaggingEventControl(
+                            live_control.id,
+                            target[last_parameter],
+                            live_control.value,
+                        )
+                        command.inputChanged.handlers[0].notify(
+                            SimpleNamespace(input=last_event)
+                        )
+                        self.assertEqual(
+                            changed_handler.bank_state.dimensions,
+                            target,
+                        )
+                        self.assertEqual(
+                            {
+                                item: changed_handler.parameter_inputs[
+                                    item
+                                ].visibleValue
+                                for item in (
+                                    "width", "depth", "height"
+                                )
+                            },
+                            target,
+                        )
+                        current_request = (
+                            changed_handler.coordinator.pending.request
+                        )
+                        self.assertEqual(
+                            current_request.resolved_dimensions,
+                            (65.0, 40.0, 25.0),
+                        )
+                        self.assertEqual(
+                            current_request.domain.effective_cell_counts,
+                            (3.25, 2.0, 1.25),
+                        )
+                        for axis, expected in expected_effective.items():
+                            self.assertEqual(
+                                command.commandInputs.items[
+                                    volume_runtime._domain_diagnostic_input_id(
+                                        "effective_cells_{}".format(axis)
+                                    )
+                                ].text,
+                                expected,
+                            )
+                        last_event.commit()
+                        live_control.value = last_event.value
+                        live_control.visibleValue = last_event.value
+                        changed_handler.parameter_inputs[
+                            last_parameter
+                        ] = live_control
+
+                    bank_before_policy = changed_handler.bank_state.values
+                    policy = command.commandInputs.items[
+                        volume_runtime._parameter_input_id(
+                            "resolution_policy"
+                        )
+                    ]
+                    policy.selectedItem = next(
+                        item for item in policy.listItems.items
+                        if item.name == "Samples per Cell"
+                    )
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=policy)
+                    )
+                    self.assertEqual(
+                        changed_handler.bank_state.values,
+                        bank_before_policy,
+                    )
+                    self.assertEqual(
+                        changed_handler.coordinator.pending.request
+                        .resolved_dimensions,
+                        (65.0, 40.0, 25.0),
+                    )
+                    for axis in ("x", "y", "z"):
+                        command.commandInputs.items[
+                            volume_runtime._parameter_input_id(
+                                "resolution_{}".format(axis)
+                            )
+                        ].value = 8
+                    preview = command.commandInputs.items[
+                        volume_runtime.PREVIEW_INPUT_ID
+                    ]
+                    command.inputChanged.handlers[0].notify(
+                        SimpleNamespace(input=preview)
+                    )
+                    command.executePreview.handlers[0].notify(
+                        SimpleNamespace(isValidResult=None)
+                    )
+                    command.execute.handlers[0].notify(SimpleNamespace())
+                    self.assertEqual(len(requests), 2)
+                    self.assertEqual(
+                        [item.resolved_dimensions for item in requests],
+                        [(65.0, 40.0, 25.0), (65.0, 40.0, 25.0)],
+                    )
+                    volume_runtime.stop()
+
     def test_z_flat_domain_replacement_preserves_complete_command_lifecycle(self):
         app, ui, _, _ = fake_fusion_ui()
         bodies = []
@@ -909,7 +1225,7 @@ class VolumeFusionBoundaryTests(unittest.TestCase):
                 volume_runtime.stop()
                 self.assertTrue(stop_owned.deleted)
 
-    def test_policy_restores_but_group_events_are_strictly_display_only(self):
+    def test_policy_and_display_only_group_events_restore_cached_preview(self):
         import importlib
 
         from commands.gyroid_volume import execute_tpms_volume
@@ -989,20 +1305,38 @@ class VolumeFusionBoundaryTests(unittest.TestCase):
                     self.assertEqual(len(bodies), 2)
                     self.assertTrue(bodies[-1].isValid)
 
-                    advanced = command.commandInputs.items[
-                        volume_runtime._group_input_id("advanced")
-                    ]
-                    advanced.isExpanded = True
+                    for auto_enabled in (False, True):
+                        auto.value = auto_enabled
+                        command.inputChanged.handlers[0].notify(
+                            SimpleNamespace(input=auto)
+                        )
+                        for group_id in (
+                            "geometry", "domain", "quality", "advanced"
+                        ):
+                            group = command.commandInputs.items[
+                                volume_runtime._group_input_id(group_id)
+                            ]
+                            group.isExpanded = not group.isExpanded
+                            command.inputChanged.handlers[0].notify(
+                                SimpleNamespace(input=group)
+                            )
+                            bodies[-1].isValid = False
+                            command.executePreview.handlers[0].notify(
+                                SimpleNamespace(isValidResult=None)
+                            )
+                            self.assertEqual(generate.call_count, 1)
+                            self.assertTrue(bodies[-1].isValid)
+                            self.assertEqual(
+                                volume_runtime._preview_controllers[
+                                    0
+                                ].owned_body_count,
+                                1,
+                            )
+                    self.assertEqual(len(bodies), 10)
+                    auto.value = False
                     command.inputChanged.handlers[0].notify(
-                        SimpleNamespace(input=advanced)
+                        SimpleNamespace(input=auto)
                     )
-                    bodies[-1].isValid = False
-                    command.executePreview.handlers[0].notify(
-                        SimpleNamespace(isValidResult=None)
-                    )
-                    self.assertEqual(generate.call_count, 1)
-                    self.assertEqual(len(bodies), 2)
-                    self.assertFalse(bodies[-1].isValid)
 
                     phase_x = command.commandInputs.items[
                         volume_runtime._parameter_input_id("phase_x")

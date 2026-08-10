@@ -523,3 +523,17 @@ their concrete Family definitions remain preset-specific.
 
 These boundaries keep mathematical geometry testable in ordinary Python and
 prevent Autodesk runtime concerns from leaking into presets or algorithms.
+
+## TPMS Fusion UI state boundaries
+
+The TPMS command owns both Domain parameter banks in Python session state. Only
+the currently displayed flat bank exists as native Fusion controls. Current
+generation-specific events update one resolved semantic field, while manual
+Preview, Apply, Validate, and Preview-request boundaries synchronize the
+displayed active bank before request construction. Inactive banks are never
+sourced from hidden controls.
+
+Native group expansion is display-only. It may request cached Preview-body
+restoration on the next `executePreview`, but it does not create a geometry
+request or run the Fusion-independent TPMS core. See
+[Sprint 42 design](docs/SPRINT42_DESIGN.md).
