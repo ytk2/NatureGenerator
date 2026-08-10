@@ -368,6 +368,13 @@ def _update_domain_diagnostics(
         values["cells_z"],
         values["period"],
     )
+    _write_domain_diagnostics(diagnostic_inputs, domain)
+    return domain
+
+
+def _write_domain_diagnostics(diagnostic_inputs, domain):
+    """Present one already-resolved immutable Domain snapshot."""
+
     effective = domain.effective_cell_counts
     dimensions = domain.resolved_dimensions
     diagnostic_values = {
@@ -387,8 +394,7 @@ def _update_domain_diagnostics(
     for diagnostic_id, _, visible_mode in _DOMAIN_DIAGNOSTIC_DEFINITIONS:
         control = diagnostic_inputs[diagnostic_id]
         control.text = diagnostic_values[diagnostic_id]
-        control.isVisible = mode.value == visible_mode
-    return domain
+        control.isVisible = domain.mode.value == visible_mode
 
 
 def _update_parameter_visibility(parameter_inputs, definitions):
@@ -675,6 +681,9 @@ def start(context=None):
                 _update_preview_status(
                     self.status_input, self.coordinator, app
                 )
+                self.bank_state.sync_active_controls(
+                    self.parameter_inputs, "apply"
+                )
                 request = read_request(
                     self.parameter_inputs,
                     self.bank_state,
@@ -766,6 +775,8 @@ def start(context=None):
             effective_request_count = 0
             effective_identity = None
             nested = self.bank_state.restoring
+            resolved_parameter_id = None
+            control_generation = None
 
             def domain_mode():
                 definition = next(
@@ -822,6 +833,9 @@ def start(context=None):
                     return
                 if event_kind is TPMSInputEventKind.MANUAL_PREVIEW:
                     try:
+                        self.bank_state.sync_active_controls(
+                            self.parameter_inputs, "manual_preview"
+                        )
                         request = read_request(
                             self.parameter_inputs,
                             self.bank_state,
@@ -848,19 +862,28 @@ def start(context=None):
                         self.status_input, self.coordinator, app
                     )
                     return
-                if event_kind in (
-                    TPMSInputEventKind.DISPLAY_ONLY,
-                    TPMSInputEventKind.DIAGNOSTIC,
-                ):
-                    reason = "display-only input ignored"
+                if event_kind is TPMSInputEventKind.DISPLAY_ONLY:
+                    self.trigger.restore = True
+                    accepted = True
+                    reason = "display-only Preview restoration requested"
+                    return
+                if event_kind is TPMSInputEventKind.DIAGNOSTIC:
+                    reason = "read-only diagnostic input ignored"
                     return
                 if event_kind is not TPMSInputEventKind.GEOMETRY:
                     reason = "unrelated input ignored"
                     return
                 if changed_id in self.current_bank_ids:
                     parameter_id = self.current_bank_ids[changed_id]
+                    resolved_parameter_id = parameter_id
+                    control_generation = self.bank_generation
+                    # Fusion owns the currently displayed control object. Keep
+                    # the semantic lookup pointed at the exact object carried
+                    # by this generation's event before any boundary sync.
+                    self.parameter_inputs[parameter_id] = changed
                 else:
                     parameter_id = changed_id[len(PARAMETER_PREFIX):]
+                    resolved_parameter_id = parameter_id
                     bank_prefixes = tuple(
                         "{}_".format(item)
                         for item in (
@@ -872,7 +895,9 @@ def start(context=None):
                         reason = "stale removed Domain control event ignored"
                         return
 
-                def update_request(update_visibility=True):
+                def update_request(
+                    update_visibility=True, sync_active_bank=True
+                ):
                     nonlocal accepted
                     nonlocal reason
                     nonlocal produced_request
@@ -896,28 +921,41 @@ def start(context=None):
                             domain_mode(),
                         )
                     try:
+                        if sync_active_bank:
+                            self.bank_state.sync_active_controls(
+                                self.parameter_inputs, "preview_request"
+                            )
+                        request = read_request(
+                            self.parameter_inputs,
+                            self.bank_state,
+                            VolumeExecutionContext.PREVIEW,
+                        )
                         self.tracer.stage(
                             "diagnostic_update_begin",
                             self.bank_state,
                             self.parameter_inputs,
                             domain_mode(),
+                            resolved_dimensions=(
+                                request.domain.resolved_dimensions
+                            ),
+                            effective_cell_counts=(
+                                request.domain.effective_cell_counts
+                            ),
                         )
-                        _update_domain_diagnostics(
-                            self.parameter_inputs,
-                            self.diagnostic_inputs,
-                            VOLUME_PARAMETER_DEFINITIONS,
-                            self.bank_state,
+                        _write_domain_diagnostics(
+                            self.diagnostic_inputs, request.domain
                         )
                         self.tracer.stage(
                             "diagnostic_update_end",
                             self.bank_state,
                             self.parameter_inputs,
                             domain_mode(),
-                        )
-                        request = read_request(
-                            self.parameter_inputs,
-                            self.bank_state,
-                            VolumeExecutionContext.PREVIEW,
+                            resolved_dimensions=(
+                                request.domain.resolved_dimensions
+                            ),
+                            effective_cell_counts=(
+                                request.domain.effective_cell_counts
+                            ),
                         )
                         effective_identity = preview_request_identity(request)
                         produced_request = True
@@ -1030,6 +1068,7 @@ def start(context=None):
                 if not self.bank_state.handle_edit(
                     parameter_id,
                     self.parameter_inputs,
+                    edited_value=getattr(changed, "value", None),
                     event_id=changed_id,
                     classification=event_kind.value,
                 ):
@@ -1039,7 +1078,9 @@ def start(context=None):
                         else "inactive parameter bank event ignored"
                     )
                     return
-                update_request()
+                update_request(sync_active_bank=not bool(
+                    self.bank_state.parameter_mode(parameter_id)
+                ))
             finally:
                 if self.tracer.enabled:
                     trace_after = self.tracer.state_fields(
@@ -1051,6 +1092,8 @@ def start(context=None):
                         "input_changed",
                         input_id=changed_id,
                         classification=event_kind.value,
+                        resolved_parameter_id=resolved_parameter_id,
+                        control_generation=control_generation,
                         input_visible=bool(
                             getattr(changed, "isVisible", True)
                         ),
@@ -1062,6 +1105,10 @@ def start(context=None):
                         reason=reason,
                         preview_request_produced=produced_request,
                         effective_request_identity=effective_identity,
+                        restore_trigger=self.trigger.restore,
+                        core_generation_count=(
+                            self.coordinator.generation_count
+                        ),
                         before=trace_before or trace_after,
                         after=trace_after,
                     )
@@ -1092,18 +1139,27 @@ def start(context=None):
             if hasattr(args, "isValidResult"):
                 args.isValidResult = False
             try:
+                body_before = self.controller.body
+                generation_before = self.coordinator.generation_count
                 self.tracer.emit(
                     "preview",
                     stage="cached_body_restore_begin",
                     owned_body_count=self.controller.owned_body_count,
                 )
-                self.controller.restore_if_missing(
+                restored = self.controller.restore_if_missing(
                     VolumeMeshBuilder().build
                 )
                 self.tracer.emit(
                     "preview",
                     stage="cached_body_restore_end",
                     owned_body_count=self.controller.owned_body_count,
+                    restored=(
+                        restored is not None and restored is not body_before
+                    ),
+                    core_generation_count_before=generation_before,
+                    core_generation_count_after=(
+                        self.coordinator.generation_count
+                    ),
                 )
             except Exception as error:
                 self.coordinator.status = (
@@ -1197,6 +1253,9 @@ def start(context=None):
 
         def notify(self, args):
             try:
+                self.bank_state.sync_active_controls(
+                    self.parameter_inputs, "validate"
+                )
                 read_request(
                     self.parameter_inputs,
                     self.bank_state,

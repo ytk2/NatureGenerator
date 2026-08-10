@@ -367,6 +367,45 @@ class ParameterBankAndEventTests(unittest.TestCase):
         self.state.handle_edit("width", self.controls)
         self.assertEqual(self.state.values[1], cell_bank)
 
+    def test_active_edit_updates_only_the_event_semantic_field(self):
+        self.state.transition(
+            "cell_count",
+            self.controls,
+            lambda bank: self._assign(bank, self.controls),
+        )
+        self.controls["cells_y"].value = 99
+        event_control = SimpleNamespace(value=4)
+        self.assertTrue(self.state.handle_edit(
+            "cells_x", self.controls, edited_value=event_control.value
+        ))
+        self.assertEqual(
+            self.state.cell_counts,
+            {"cells_x": 4, "cells_y": 1, "cells_z": 1},
+        )
+        self.assertEqual(
+            self.state.dimensions,
+            {"width": 6.0, "depth": 6.0, "height": 6.0},
+        )
+
+    def test_request_boundary_syncs_only_the_live_active_bank(self):
+        original_dimensions = dict(self.state.dimensions)
+        self.state.transition(
+            "cell_count",
+            self.controls,
+            lambda bank: self._assign(bank, self.controls),
+        )
+        self.controls["cells_x"].value = 4
+        self.controls["cells_y"].value = 2
+        self.controls["cells_z"].value = 1
+        self.assertTrue(
+            self.state.sync_active_controls(self.controls, "manual_preview")
+        )
+        self.assertEqual(
+            self.state.cell_counts,
+            {"cells_x": 4, "cells_y": 2, "cells_z": 1},
+        )
+        self.assertEqual(self.state.dimensions, original_dimensions)
+
     def test_programmatic_restore_events_are_ignored_under_guard(self):
         callbacks = []
 

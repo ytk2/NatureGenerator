@@ -584,6 +584,14 @@ write_ply(mesh, "form.ply")
 
 ## Development Workflow
 
+TPMS Volume retains independent Dimensions and Cell Count values while
+switching modes. Calculated domain values, Preview, validation, and Apply use
+the values committed in the displayed active bank. Expanding or collapsing a
+native parameter group can restore an invalidated cached Preview without
+resampling the TPMS field. See the
+[Sprint 42 design](docs/SPRINT42_DESIGN.md) for lifecycle details and the
+pending real-Fusion acceptance checklist.
+
 NatureGenerator uses a review-driven workflow that separates product direction,
 architecture, implementation, and release decisions:
 

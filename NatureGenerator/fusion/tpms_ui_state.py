@@ -102,7 +102,9 @@ class TPMSParameterBankState:
         )
 
     @staticmethod
-    def _parameter_mode(parameter_id: str) -> str:
+    def parameter_mode(parameter_id: str) -> str:
+        """Return the owning Domain mode for a semantic parameter ID."""
+
         if parameter_id in DIMENSION_PARAMETER_IDS:
             return "dimensions"
         if parameter_id in CELL_COUNT_PARAMETER_IDS:
@@ -129,6 +131,7 @@ class TPMSParameterBankState:
         self,
         parameter_id: str,
         controls: Mapping[str, object],
+        edited_value=None,
         event_id: str = "",
         classification: str = "geometry",
     ) -> bool:
@@ -136,12 +139,23 @@ class TPMSParameterBankState:
 
         before = self.values
         mode_before = self.active_mode
-        parameter_mode = self._parameter_mode(parameter_id)
+        parameter_mode = self.parameter_mode(parameter_id)
         ignored = self.restoring or (
             bool(parameter_mode) and parameter_mode != self.active_mode
         )
         if parameter_mode and not ignored:
-            self._snapshot(parameter_mode, controls)
+            if parameter_mode == "dimensions":
+                self.dimensions[parameter_id] = float(
+                    controls[parameter_id].value
+                    if edited_value is None
+                    else edited_value
+                )
+            else:
+                self.cell_counts[parameter_id] = int(
+                    controls[parameter_id].value
+                    if edited_value is None
+                    else edited_value
+                )
         self._append_trace(
             event_id,
             classification,
@@ -151,6 +165,24 @@ class TPMSParameterBankState:
             ignored=ignored,
         )
         return not ignored
+
+    def sync_active_controls(
+        self, controls: Mapping[str, object], stage: str = "boundary"
+    ) -> bool:
+        """Capture only the currently displayed bank before request reads."""
+
+        if self.restoring:
+            return False
+        self._observe(
+            "active_bank_sync_begin", controls, mode=self.active_mode,
+            boundary=stage,
+        )
+        self._snapshot(self.active_mode, controls)
+        self._observe(
+            "active_bank_sync_end", controls, mode=self.active_mode,
+            boundary=stage,
+        )
+        return True
 
     def transition(
         self,
