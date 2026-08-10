@@ -151,7 +151,11 @@ def start(context=None) -> None:
     from commands.procedural_lab import execute_procedural_stack
     from fusion.mesh_body import MeshBodyBuilder
     from fusion.procedural_preview import ProceduralPreviewController
-    from fusion.selection_adapter import FusionSelectionAdapter, FusionSelectionError
+    from fusion.selection_adapter import (
+        FusionSelectionAdapter,
+        FusionSelectionError,
+        ProceduralSourceState,
+    )
     from procedural import (
         DEFAULT_OPERATOR_REGISTRY,
         ExecutionContext,
@@ -210,11 +214,11 @@ def start(context=None) -> None:
 
     class ExecuteHandler(adsk.core.CommandEventHandler):
         def __init__(
-            self, source, operator_inputs, operator_ids, parameter_inputs,
+            self, source_state, operator_inputs, operator_ids, parameter_inputs,
             controller,
         ):
             super().__init__()
-            self.source = source
+            self.source_state = source_state
             self.operator_inputs = operator_inputs
             self.operator_ids = operator_ids
             self.parameter_inputs = parameter_inputs
@@ -223,8 +227,8 @@ def start(context=None) -> None:
         def notify(self, args):
             self.controller.cleanup()
             try:
-                geometry = FusionSelectionAdapter().adapt_selection(
-                    self.source, preview=False
+                geometry = self.source_state.adapt(
+                    FusionSelectionAdapter(), preview=False
                 )
                 invocations = read_invocations(
                     self.operator_inputs,
@@ -263,11 +267,12 @@ def start(context=None) -> None:
 
     class InputChangedHandler(adsk.core.InputChangedEventHandler):
         def __init__(
-            self, source, source_status, operator_inputs, preview_input,
+            self, source, source_state, source_status, operator_inputs, preview_input,
             operator_ids, parameter_inputs, controller, trigger,
         ):
             super().__init__()
             self.source = source
+            self.source_state = source_state
             self.source_status = source_status
             self.operator_inputs = operator_inputs
             self.preview_input = preview_input
@@ -295,6 +300,17 @@ def start(context=None) -> None:
             ):
                 return
             self.controller.cleanup()
+            if changed_id == SOURCE_INPUT_ID:
+                try:
+                    label = self.source_state.update_from_selection(
+                        self.source, FusionSelectionAdapter()
+                    )
+                    self.source_status.text = label
+                    self.preview_input.isEnabled = True
+                except Exception:
+                    self.source_status.text = "No valid source selected"
+                    self.preview_input.isEnabled = False
+                return
             if changed_id in operator_slots:
                 slot_index = operator_slots[changed_id]
                 try:
@@ -312,8 +328,8 @@ def start(context=None) -> None:
                         self.parameter_inputs, slot_index, ""
                     )
             try:
-                label = FusionSelectionAdapter().source_label(self.source)
-                self.source_status.text = label
+                self.source_state.restore_presentation(self.source)
+                self.source_status.text = self.source_state.source_label()
                 self.preview_input.isEnabled = True
             except Exception:
                 self.source_status.text = "No valid source selected"
@@ -321,11 +337,11 @@ def start(context=None) -> None:
 
     class PreviewHandler(adsk.core.CommandEventHandler):
         def __init__(
-            self, source, operator_inputs, operator_ids, parameter_inputs,
+            self, source_state, operator_inputs, operator_ids, parameter_inputs,
             controller, trigger,
         ):
             super().__init__()
-            self.source = source
+            self.source_state = source_state
             self.operator_inputs = operator_inputs
             self.operator_ids = operator_ids
             self.parameter_inputs = parameter_inputs
@@ -339,8 +355,8 @@ def start(context=None) -> None:
             if hasattr(args, "isValidResult"):
                 args.isValidResult = False
             try:
-                geometry = FusionSelectionAdapter().adapt_selection(
-                    self.source, preview=True
+                geometry = self.source_state.adapt(
+                    FusionSelectionAdapter(), preview=True
                 )
                 invocations = read_invocations(
                     self.operator_inputs,
@@ -368,7 +384,7 @@ def start(context=None) -> None:
                     )
                     return body
 
-                self.controller.replace(create)
+                self.controller.replace_if_changed(request.identity, create)
             except Exception as error:
                 self.controller.cleanup()
                 app.log(traceback.format_exc())
@@ -378,17 +394,17 @@ def start(context=None) -> None:
 
     class ValidateHandler(adsk.core.ValidateInputsEventHandler):
         def __init__(
-            self, source, operator_inputs, operator_ids, parameter_inputs
+            self, source_state, operator_inputs, operator_ids, parameter_inputs
         ):
             super().__init__()
-            self.source = source
+            self.source_state = source_state
             self.operator_inputs = operator_inputs
             self.operator_ids = operator_ids
             self.parameter_inputs = parameter_inputs
 
         def notify(self, args):
             try:
-                FusionSelectionAdapter().source_label(self.source)
+                self.source_state.require_entity()
                 read_invocations(
                     self.operator_inputs,
                     self.operator_ids,
@@ -399,13 +415,15 @@ def start(context=None) -> None:
                 args.areInputsValid = False
 
     class DestroyHandler(adsk.core.CommandEventHandler):
-        def __init__(self, retained, controller):
+        def __init__(self, retained, controller, source_state):
             super().__init__()
             self.retained = retained
             self.controller = controller
+            self.source_state = source_state
 
         def notify(self, args):
             self.controller.cleanup()
+            self.source_state.clear()
             if self.controller in _preview_controllers:
                 _preview_controllers.remove(self.controller)
             if self.retained in _command_handler_groups:
@@ -468,24 +486,25 @@ def start(context=None) -> None:
             )
             preview_input.isEnabled = False
             controller = ProceduralPreviewController()
+            source_state = ProceduralSourceState()
             trigger = Trigger()
             retained: List[object] = []
             execute = ExecuteHandler(
-                source, operator_inputs, operator_ids, parameter_inputs,
+                source_state, operator_inputs, operator_ids, parameter_inputs,
                 controller,
             )
             changed = InputChangedHandler(
-                source, source_status, operator_inputs, preview_input,
+                source, source_state, source_status, operator_inputs, preview_input,
                 operator_ids, parameter_inputs, controller, trigger,
             )
             preview = PreviewHandler(
-                source, operator_inputs, operator_ids, parameter_inputs,
+                source_state, operator_inputs, operator_ids, parameter_inputs,
                 controller, trigger,
             )
             validate = ValidateHandler(
-                source, operator_inputs, operator_ids, parameter_inputs
+                source_state, operator_inputs, operator_ids, parameter_inputs
             )
-            destroy = DestroyHandler(retained, controller)
+            destroy = DestroyHandler(retained, controller, source_state)
             command.execute.add(execute)
             command.inputChanged.add(changed)
             command.executePreview.add(preview)

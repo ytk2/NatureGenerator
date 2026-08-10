@@ -60,6 +60,7 @@
 - [SPRINT40_DESIGN.md](SPRINT40_DESIGN.md)
 - [SPRINT41_DESIGN.md](SPRINT41_DESIGN.md)
 - [SPRINT42_DESIGN.md](SPRINT42_DESIGN.md)
+- [SPRINT43_DESIGN.md](SPRINT43_DESIGN.md)
 
 Sprint design documents record the goal, scope, exclusions, architecture
 decisions, and Definition of Done for that Sprint.

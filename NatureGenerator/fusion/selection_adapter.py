@@ -13,6 +13,84 @@ class FusionSelectionError(ValueError):
     pass
 
 
+def _entity_is_valid(entity) -> bool:
+    try:
+        return entity is not None and bool(getattr(entity, "isValid", True))
+    except Exception:
+        return False
+
+
+class ProceduralSourceState:
+    """Command-owned stable Fusion entity reference, separate from Preview."""
+
+    def __init__(self) -> None:
+        self._entity = None
+        self._label = None
+
+    @property
+    def entity(self):
+        return self._entity
+
+    @property
+    def identity(self):
+        entity = self.require_entity()
+        return (
+            getattr(entity, "entityToken", None)
+            or getattr(entity, "tempId", None)
+            or id(entity)
+        )
+
+    def clear(self) -> None:
+        self._entity = None
+        self._label = None
+
+    def update_from_selection(self, selection_input, adapter) -> str:
+        """Replace state only for an explicit Input Geometry event."""
+
+        try:
+            entity = selection_entities(selection_input)[0]
+            if not _entity_is_valid(entity):
+                raise FusionSelectionError(
+                    "the selected Fusion entity is no longer valid"
+                )
+            source_type = adapter.classify(entity)
+        except Exception:
+            self.clear()
+            raise
+        self._entity = entity
+        self._label = {
+            SourceType.SOLID_BODY: "Solid Body",
+            SourceType.MESH_BODY: "Mesh Body",
+        }[source_type]
+        return self._label
+
+    def require_entity(self):
+        if not _entity_is_valid(self._entity):
+            self.clear()
+            raise FusionSelectionError(
+                "select exactly one valid Solid Body or Mesh Body"
+            )
+        return self._entity
+
+    def source_label(self) -> str:
+        self.require_entity()
+        return self._label
+
+    def adapt(self, adapter, preview: bool = False):
+        return adapter.adapt(self.require_entity(), preview)
+
+    def restore_presentation(self, selection_input) -> bool:
+        """Re-present the same valid entity after transient Fusion UI loss."""
+
+        entity = self.require_entity()
+        if getattr(selection_input, "selectionCount", 0) != 0:
+            return False
+        add = getattr(selection_input, "addSelection", None)
+        if not callable(add):
+            return False
+        return bool(add(entity))
+
+
 def _point_coordinates(point) -> Tuple[float, float, float]:
     if hasattr(point, "asArray"):
         values = point.asArray()

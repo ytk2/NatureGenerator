@@ -152,6 +152,22 @@ class ProceduralStackRequest:
             raise TypeError("execution_context must be an ExecutionContext")
         object.__setattr__(self, "invocations", invocations)
 
+    @property
+    def identity(self) -> Tuple[Any, ...]:
+        """Return a deterministic identity including every stack parameter."""
+
+        return (
+            self.input_geometry.digest,
+            tuple(
+                (
+                    item.operator_id,
+                    tuple(sorted(item.operator_parameters.items())),
+                )
+                for item in self.invocations
+            ),
+            self.execution_context.value,
+        )
+
 
 @dataclass(frozen=True)
 class ProceduralResult:

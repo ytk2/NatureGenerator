@@ -8,6 +8,7 @@ from .operators import (
     NoiseDisplacementOperator,
     PassThroughOperator,
     ProceduralOperator,
+    SmoothRelaxOperator,
     SubdivisionOperator,
     VoronoiSurfaceOperator,
 )
@@ -54,4 +55,5 @@ DEFAULT_OPERATOR_REGISTRY = ProceduralOperatorRegistry((
     SubdivisionOperator(),
     VoronoiSurfaceOperator(),
     GyroidSurfaceOperator(),
+    SmoothRelaxOperator(),
 ))

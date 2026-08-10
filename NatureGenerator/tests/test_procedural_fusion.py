@@ -11,6 +11,7 @@ from fusion.procedural_runtime import (
 )
 from fusion.selection_adapter import (
     FusionSelectionError,
+    ProceduralSourceState,
     _brep_polygon_mesh,
     _mesh_body_polygon_mesh,
     _polygon_mesh_data,
@@ -26,6 +27,11 @@ class FakeSelection:
 
     def selection(self, index):
         return SimpleNamespace(entity=self.entities[index])
+
+    def addSelection(self, entity):
+        self.entities = [entity]
+        self.selectionCount = 1
+        return True
 
 
 class FusionSelectionTests(unittest.TestCase):
@@ -128,6 +134,103 @@ class FusionSelectionTests(unittest.TestCase):
             ))
 
 
+class ProceduralSourceStateTests(unittest.TestCase):
+    class Adapter:
+        def __init__(self):
+            self.adapted = []
+
+        @staticmethod
+        def classify(entity):
+            return entity.source_type
+
+        def adapt(self, entity, preview=False):
+            self.adapted.append((entity, preview))
+            return SimpleNamespace(
+                source_identifier=entity.entityToken,
+                preview=preview,
+            )
+
+    @staticmethod
+    def entity(token="source-1"):
+        from procedural import SourceType
+
+        return SimpleNamespace(
+            entityToken=token,
+            source_type=SourceType.SOLID_BODY,
+            isValid=True,
+            deleted=False,
+            deleteMe=lambda: None,
+        )
+
+    def test_parameter_events_keep_valid_source_when_live_selection_is_empty(self):
+        state = ProceduralSourceState()
+        adapter = self.Adapter()
+        source = self.entity()
+        selection = FakeSelection([source])
+        self.assertEqual(
+            state.update_from_selection(selection, adapter), "Solid Body"
+        )
+
+        # Model Strength, Iterations, Preserve Boundary, operator changes,
+        # order changes, and Preview cleanup observing Fusion's transient zero.
+        selection.entities = []
+        selection.selectionCount = 0
+        for _event in (
+            "strength", "iterations", "preserve_boundary",
+            "operator", "operator_order", "preview_cleanup",
+        ):
+            self.assertIs(state.require_entity(), source)
+            state.restore_presentation(selection)
+            self.assertEqual(selection.selectionCount, 1)
+            selection.entities = []
+            selection.selectionCount = 0
+        self.assertIs(state.entity, source)
+
+    def test_explicit_clear_and_invalid_entity_disable_source(self):
+        state = ProceduralSourceState()
+        adapter = self.Adapter()
+        source = self.entity()
+        state.update_from_selection(FakeSelection([source]), adapter)
+        with self.assertRaises(FusionSelectionError):
+            state.update_from_selection(FakeSelection([]), adapter)
+        self.assertIsNone(state.entity)
+
+        state.update_from_selection(FakeSelection([source]), adapter)
+        source.isValid = False
+        with self.assertRaises(FusionSelectionError):
+            state.require_entity()
+        self.assertIsNone(state.entity)
+
+    def test_preview_and_apply_use_same_stable_entity_at_different_quality(self):
+        state = ProceduralSourceState()
+        adapter = self.Adapter()
+        source = self.entity("stable-token")
+        state.update_from_selection(FakeSelection([source]), adapter)
+        preview = state.adapt(adapter, preview=True)
+        final = state.adapt(adapter, preview=False)
+        self.assertEqual(preview.source_identifier, "stable-token")
+        self.assertEqual(final.source_identifier, "stable-token")
+        self.assertEqual(adapter.adapted, [(source, True), (source, False)])
+        self.assertEqual(state.identity, "stable-token")
+
+    def test_preview_body_cleanup_never_deletes_or_clears_source(self):
+        state = ProceduralSourceState()
+        adapter = self.Adapter()
+        source = self.entity()
+        state.update_from_selection(FakeSelection([source]), adapter)
+        temporary = SimpleNamespace(isValid=True, deleted=False)
+        temporary.deleteMe = lambda: (
+            setattr(temporary, "deleted", True),
+            setattr(temporary, "isValid", False),
+        )
+        controller = ProceduralPreviewController()
+        controller.replace(lambda: temporary)
+        controller.cleanup()
+        self.assertTrue(temporary.deleted)
+        self.assertFalse(source.deleted)
+        self.assertIs(state.require_entity(), source)
+
+
 class PreviewOwnershipTests(unittest.TestCase):
     def test_repeated_preview_replaces_only_owned_body(self):
         first = SimpleNamespace(isValid=True, deleted=False)
@@ -222,7 +325,7 @@ class RegistryDrivenParameterUiTests(unittest.TestCase):
         self.assertFalse(
             DEFAULT_OPERATOR_REGISTRY.get("pass_through").parameter_definitions
         )
-        self.assertEqual(len(self.controls), 63)
+        self.assertEqual(len(self.controls), 72)
 
     def test_visibility_tracks_operator_without_noise_specific_branch(self):
         _set_parameter_visibility(self.controls, 2, "noise_displacement")
@@ -321,6 +424,44 @@ class RegistryDrivenParameterUiTests(unittest.TestCase):
         self.assertEqual(values["amplitude"], 2.0)
         self.assertEqual(values["scale"], 20.0)
         self.assertEqual(values["octaves"], 3)
+
+    def test_smooth_relax_parameters_are_generic_independent_and_restored(self):
+        operator = DEFAULT_OPERATOR_REGISTRY.get("smooth_relax")
+        expected = ("strength", "iterations", "preserve_boundary")
+        self.assertEqual(
+            tuple(item.parameter_id for item in operator.parameter_definitions),
+            expected,
+        )
+        for slot_index in (1, 2, 3):
+            _set_parameter_visibility(self.controls, slot_index, "smooth_relax")
+            self.assertEqual(
+                [
+                    key for key, control in self.controls.items()
+                    if control.isVisible and key[0] == slot_index
+                ],
+                [
+                    (slot_index, "smooth_relax", parameter_id)
+                    for parameter_id in expected
+                ],
+            )
+        first_strength = self.controls[(1, "smooth_relax", "strength")]
+        second_strength = self.controls[(2, "smooth_relax", "strength")]
+        first_strength.value = 0.75
+        second_strength.value = 0.25
+        _set_parameter_visibility(self.controls, 1, "noise_displacement")
+        _set_parameter_visibility(self.controls, 1, "smooth_relax")
+        self.assertEqual(
+            _read_operator_parameters(operator, self.controls, 1),
+            {
+                "strength": 0.75,
+                "iterations": 5,
+                "preserve_boundary": True,
+            },
+        )
+        self.assertEqual(
+            _read_operator_parameters(operator, self.controls, 2)["strength"],
+            0.25,
+        )
 
     def test_slot_parameters_are_independent_and_visibility_is_isolated(self):
         noise = DEFAULT_OPERATOR_REGISTRY.get("noise_displacement")

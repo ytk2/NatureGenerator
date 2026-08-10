@@ -342,6 +342,16 @@ pre-allocation safety rejection were observed. The previously deferred Sprint
 
 ## Candidate Future Work
 
+**Sprint 43 — Smooth / Relax Operator**
+
+- add deterministic two-pass Jacobi relaxation to Procedural Lab
+- preserve topology and optionally fix open/non-manifold boundary vertices
+- expose Strength, Iterations, and Preserve Boundary through generic stack UI
+- reject excessive Preview and Final work before smoothing allocations
+
+See [SPRINT43_PLAN.md](SPRINT43_PLAN.md) and
+[SPRINT43_DESIGN.md](docs/SPRINT43_DESIGN.md).
+
 **Sprint 42 — TPMS Fusion UI Stabilization**
 
 - synchronize only the displayed active Domain bank at edit and request

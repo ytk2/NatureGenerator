@@ -195,6 +195,7 @@ class NoiseDisplacementTests(unittest.TestCase):
             (
                 "pass_through", "noise_displacement",
                 "subdivision", "voronoi_surface", "gyroid_surface",
+                "smooth_relax",
             ),
         )
         self.assertIsInstance(
