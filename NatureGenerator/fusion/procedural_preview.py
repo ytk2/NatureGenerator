@@ -13,6 +13,7 @@ def _valid(body: object) -> bool:
 class ProceduralPreviewController:
     def __init__(self) -> None:
         self._body: Optional[object] = None
+        self._identity = None
 
     @property
     def body(self) -> Optional[object]:
@@ -30,9 +31,21 @@ class ProceduralPreviewController:
             self.cleanup()
             raise
 
+    def replace_if_changed(self, identity, create):
+        """Keep one valid body when an identical Preview is requested."""
+
+        if identity == self._identity and self._body is not None and _valid(
+            self._body
+        ):
+            return self._body, False
+        body = self.replace(create)
+        self._identity = identity
+        return body, True
+
     def cleanup(self) -> None:
         body = self._body
         self._body = None
+        self._identity = None
         if body is not None and _valid(body):
             delete = getattr(body, "deleteMe", None)
             if callable(delete):

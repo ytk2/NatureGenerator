@@ -584,6 +584,11 @@ write_ply(mesh, "form.ply")
 
 ## Development Workflow
 
+Procedural Lab includes Smooth / Relax in every Operator Stack slot. It applies
+deterministic shrinkage-compensated smoothing without changing face topology,
+with optional open/non-manifold boundary preservation and separate Preview and
+Final safety limits. See the [Sprint 43 design](docs/SPRINT43_DESIGN.md).
+
 TPMS Volume retains independent Dimensions and Cell Count values while
 switching modes. Calculated domain values, Preview, validation, and Apply use
 the values committed in the displayed active bank. Expanding or collapsing a

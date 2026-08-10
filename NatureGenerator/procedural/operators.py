@@ -13,6 +13,8 @@ from .models import ProceduralRequest, ProceduralResult, canonical_mesh_digest
 from .noise import fractal_value_noise, vertex_normals
 from .subdivision import subdivide
 from .subdivision_policy import validate_subdivision_size
+from .smooth_relax import smooth_relax
+from .smooth_relax_policy import validate_smooth_relax_size
 from .voronoi import boundary_mask, nearest_site_distances
 
 
@@ -256,6 +258,61 @@ class SubdivisionOperator(ProceduralOperator):
         )
 
 
+class SmoothRelaxOperator(ProceduralOperator):
+    """Move vertices with deterministic shrinkage-compensated relaxation."""
+
+    operator_id = "smooth_relax"
+    display_name = "Smooth / Relax"
+    parameter_definitions = (
+        ParameterDefinition("strength", "Strength", "float", 0.5, 0.0, 1.0),
+        ParameterDefinition("iterations", "Iterations", "integer", 5, 1, 50),
+        ParameterDefinition(
+            "preserve_boundary", "Preserve Boundary", "boolean", True
+        ),
+    )
+
+    def execute(self, request: ProceduralRequest) -> ProceduralResult:
+        parameters = self.parameters(request)
+        source = request.input_geometry
+        predicted_work = validate_smooth_relax_size(
+            len(source.mesh.vertices),
+            len(source.mesh.faces),
+            parameters["iterations"],
+            request.execution_context,
+        )
+        output, fixed_count, movable_count, positive, negative = smooth_relax(
+            source.mesh,
+            parameters["strength"],
+            parameters["iterations"],
+            parameters["preserve_boundary"],
+        )
+        provenance = dict(source.provenance)
+        provenance.update({
+            "source_identifier": source.source_identifier,
+            "source_name": source.source_name,
+            "source_type": source.source_type.value,
+        })
+        return ProceduralResult(
+            mesh=output,
+            statistics=output.statistics(),
+            operator_id=self.operator_id,
+            source_provenance=provenance,
+            execution_metadata={
+                "execution_context": request.execution_context.value,
+                "fixed_boundary_vertex_count": fixed_count,
+                "iterations": parameters["iterations"],
+                "movable_vertex_count": movable_count,
+                "negative_pass_coefficient": negative,
+                "operator_display_name": self.display_name,
+                "positive_pass_coefficient": positive,
+                "predicted_work": predicted_work,
+                "preserve_boundary": parameters["preserve_boundary"],
+                "strength": parameters["strength"],
+            },
+            units=source.units,
+            input_digest=source.digest,
+            output_digest=canonical_mesh_digest(output),
+        )
 class VoronoiSurfaceOperator(ProceduralOperator):
     """Displace vertices near deterministic object-space Voronoi boundaries."""
 

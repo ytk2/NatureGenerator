@@ -537,3 +537,17 @@ Native group expansion is display-only. It may request cached Preview-body
 restoration on the next `executePreview`, but it does not create a geometry
 request or run the Fusion-independent TPMS core. See
 [Sprint 42 design](docs/SPRINT42_DESIGN.md).
+
+## Procedural topology-preserving relaxation
+
+Smooth / Relax is a registry-owned, Fusion-independent `ProceduralOperator`.
+It builds stable unique vertex adjacency and applies two Jacobi Laplacian
+passes per iteration. A centralized work policy validates the actual mesh
+entering its stack stage before adjacency or vertex-array allocation. The
+operator emits a new `TriangleMesh` with original face values, units, and
+source provenance. See [Sprint 43 design](docs/SPRINT43_DESIGN.md).
+
+Procedural Lab source selection is a separate command-owned entity reference.
+Only explicit Input Geometry events replace or clear it; operator parameters
+and temporary Preview ownership cannot mutate it. Preview and Final adapt the
+same valid entity independently at their required tessellation quality.
