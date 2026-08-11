@@ -340,8 +340,6 @@ policy-specific value retention, full-resolution Apply, and oversized
 pre-allocation safety rejection were observed. The previously deferred Sprint
 40 Cell Count bank synchronization behavior remains recorded separately.
 
-## Candidate Future Work
-
 **Sprint 43 — Smooth / Relax Operator**
 
 - add deterministic two-pass Jacobi relaxation to Procedural Lab
@@ -351,6 +349,14 @@ pre-allocation safety rejection were observed. The previously deferred Sprint
 
 See [SPRINT43_PLAN.md](SPRINT43_PLAN.md) and
 [SPRINT43_DESIGN.md](docs/SPRINT43_DESIGN.md).
+
+Real Fusion acceptance passed on macOS: the Subdivision → Smooth / Relax
+Operator Stack on a Solid Body source produced a single replaced Preview with
+the source unchanged, Preserve Boundary and operator-order variations behaved
+as designed, and Apply inserted one permanent MeshBody with deterministic
+digests logged.
+
+## Candidate Future Work
 
 **Sprint 42 — TPMS Fusion UI Stabilization**
 

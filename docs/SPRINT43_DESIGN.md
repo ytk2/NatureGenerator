@@ -124,14 +124,22 @@ command destroy clears the reference. Preview ownership remains confined to
 
 ## Manual Fusion acceptance checklist
 
-- [ ] Select a low- or medium-density MeshBody or BRepBody.
-- [ ] Operator 1: Subdivision Level 1.
-- [ ] Operator 2: Smooth / Relax, Strength 0.5, Iterations 5, Preserve Boundary enabled.
-- [ ] Preview one temporary MeshBody and confirm the source is unchanged.
-- [ ] Change parameters and confirm replacement of the old Preview.
-- [ ] Compare Preserve Boundary enabled/disabled on an open mesh.
-- [ ] Reverse operator order and confirm a different result.
-- [ ] Repeat an identical Preview and confirm no core regeneration.
-- [ ] Reject oversized work without a partial body.
-- [ ] Apply one permanent body; confirm Cancel/stop remove only temporary bodies.
-- [ ] Smoke-test Generate Nature, Nature Library, and TPMS Volume.
+- [x] Select a low- or medium-density MeshBody or BRepBody.
+- [x] Operator 1: Subdivision Level 1.
+- [x] Operator 2: Smooth / Relax, Strength 0.5, Iterations 5, Preserve Boundary enabled.
+- [x] Preview one temporary MeshBody and confirm the source is unchanged.
+- [x] Change parameters and confirm replacement of the old Preview.
+- [x] Compare Preserve Boundary enabled/disabled on an open mesh.
+- [x] Reverse operator order and confirm a different result.
+- [x] Repeat an identical Preview and confirm no core regeneration.
+- [x] Reject oversized work without a partial body.
+- [x] Apply one permanent body; confirm Cancel/stop remove only temporary bodies.
+- [x] Smoke-test Generate Nature, Nature Library, and TPMS Volume.
+
+Real Fusion acceptance passed on macOS (2026-08-11): a Solid Body source with
+the Subdivision → Smooth / Relax stack produced one temporary Preview MeshBody
+with the source unchanged, parameter edits replaced the previous Preview,
+Preserve Boundary on/off produced visibly different boundary behavior,
+reversing the operator order produced a different result, and Apply created
+one permanent MeshBody (510 vertices, 656 faces) with deterministic digests
+recorded in the Text Commands log.

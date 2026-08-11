@@ -23,5 +23,5 @@ variable-length stack is included.
 
 ## Status
 
-Implementation and automated validation are complete. Autodesk Fusion manual
-acceptance remains unchecked pending review.
+Implementation, automated validation, and real Autodesk Fusion manual
+acceptance are complete. Acceptance passed on macOS on 2026-08-11.
