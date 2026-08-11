@@ -86,11 +86,12 @@ Apply, and oversized pre-allocation rejection were observed (Sprint 41).
 ### Acceptance status and known limitations
 
 The TPMS Volume host-UI stabilization (Sprint 42 — active-bank synchronization
-and display-only Preview restoration after native group events) is implemented
-and unit-tested but has not completed its documented real Fusion manual
-acceptance. Its `TPMS_UI_TRACE` acceptance checklist
-(see [SPRINT42_DESIGN.md](SPRINT42_DESIGN.md)) is the remaining pre-tag gate and
-must pass on macOS before the `v0.12.0` tag is created. TPMS generation remains
+and display-only Preview restoration after native group events) passed its
+documented real Fusion manual acceptance on macOS on 2026-08-11, clearing the
+final pre-tag gate. The full `TPMS_UI_TRACE` output is archived as
+[`evidence/sprint42_tpms_ui_trace.txt`](evidence/sprint42_tpms_ui_trace.txt);
+see [SPRINT42_DESIGN.md](SPRINT42_DESIGN.md) for the checked acceptance
+checklist and the recorded evidence. TPMS generation remains
 synchronous and MeshBody-only; Preview restoration depends on a previously cached
 successful mesh. Selected Body clipping, BRep conversion, remeshing, and print
 analysis remain future work. Preset names describe parameter configurations, not

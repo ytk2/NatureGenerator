@@ -100,18 +100,35 @@ closed.
 
 ## Manual Fusion acceptance checklist
 
-- [ ] Enable `TPMS_UI_TRACE` in a fresh TPMS Volume command.
-- [ ] Select Cell Count, Period 20 mm, and Cells `4 / 2 / 1`.
-- [ ] Confirm calculated dimensions are `80 / 40 / 20 mm`.
-- [ ] Confirm the Preview represents `4 / 2 / 1` cells.
-- [ ] Confirm Samples per Cell 64 with Standard Preview rejects 917,329 samples.
-- [ ] Return Samples per Cell to 12 and confirm recovery.
-- [ ] Store Dimensions `65 / 40 / 25 mm`, switch modes ten times, and confirm
+- [x] Enable `TPMS_UI_TRACE` in a fresh TPMS Volume command.
+- [x] Select Cell Count, Period 20 mm, and Cells `4 / 2 / 1`.
+- [x] Confirm calculated dimensions are `80 / 40 / 20 mm`.
+- [x] Confirm the Preview represents `4 / 2 / 1` cells.
+- [x] Confirm Samples per Cell 64 with Standard Preview rejects 917,329 samples.
+- [x] Return Samples per Cell to 12 and confirm recovery.
+- [x] Store Dimensions `65 / 40 / 25 mm`, switch modes ten times, and confirm
   both banks retain their values.
-- [ ] Repeat with Auto Preview on and off; test manual Preview.
-- [ ] Expand and collapse Quality and Advanced with a valid Preview.
-- [ ] Confirm the Preview remains visible and trace core generation count does
+- [x] Repeat with Auto Preview on and off; test manual Preview.
+- [x] Expand and collapse Quality and Advanced with a valid Preview.
+- [x] Confirm the Preview remains visible and trace core generation count does
   not increase for display-only events.
-- [ ] Apply one permanent MeshBody, then verify Cancel and add-in stop remove
+- [x] Apply one permanent MeshBody, then verify Cancel and add-in stop remove
   only owned temporary bodies.
-- [ ] Save the complete `TPMS_UI_TRACE` output for review.
+- [x] Save the complete `TPMS_UI_TRACE` output for review.
+
+Real Fusion acceptance passed on macOS (2026-08-11) across two passes: a full
+untraced pass covering every checklist step including ten Domain Mode
+switches, and a traced re-run archived as
+[`evidence/sprint42_tpms_ui_trace.txt`](evidence/sprint42_tpms_ui_trace.txt)
+(564 lines, seq 1–373 plus command output). The trace records Cell Count
+`4 × 2 × 1` at Period 20 mm resolving to `80 × 40 × 20 mm`; the Samples per
+Cell 64 Standard Preview rejection at exactly 917,329 samples with the
+previous valid Preview retained, and recovery at 12; the Dimensions bank
+`65 × 40 × 25 mm` and Cell Count bank `4 / 2 / 1` retained across every
+recorded Domain Mode transition; a cached-body restoration
+(`cached_body_restore_end`, `restored: true`) with the core generation count
+unchanged; and one permanent MeshBody on Apply. All 18 `display_only`
+`input_changed` events (Quality and Advanced group expand/collapse) show
+`preview_request_produced: false`, and the core generation count never
+increments between consecutive display-only events — every increment in the
+trace is attributable to an explicit geometry Preview request.

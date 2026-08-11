@@ -23,5 +23,7 @@ are included.
 
 ## Status
 
-Implementation and automated validation are complete. Real Autodesk Fusion
-acceptance remains intentionally unchecked before review.
+Implementation, automated validation, and real Autodesk Fusion manual
+acceptance are complete. Acceptance passed on macOS on 2026-08-11 with the
+`TPMS_UI_TRACE` output archived in
+`docs/evidence/sprint42_tpms_ui_trace.txt`.
