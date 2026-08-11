@@ -2,13 +2,18 @@
 
 > Generate manufacturable natural geometry directly inside Autodesk Fusion.
 
-NatureGenerator v0.11.0 is the stable Generator Variants release. Sponge,
-Coral, Rock, Bark, Root, Bone, and Crystal are executable on current main. Sprint 15 adds an internal Rock
-Family architecture while preserving the released UI.
+NatureGenerator v0.11.0 is the released Generator Variants baseline. The
+Sprint 14–43 work — the Rock family, the preset registry, the Bone and Crystal
+presets, the Procedural Lab operator pipeline, and the TPMS Volume command — is
+consolidated for release as v0.12.0. That tag is created on the merge commit
+after this documentation merges, per [docs/RELEASING.md](docs/RELEASING.md);
+until then v0.12.0 is the documented release candidate on current main. Sponge,
+Coral, Rock, Bark, Root, Bone, and Crystal are executable on current main.
 
 ![Generate Nature dialog and generated Sponge mesh](docs/images/v0.5.0-generate-nature-dialog.png)
 
-**Stable baseline:** `v0.11.0 — Generator Variants`
+**Stable baseline:** `v0.11.0 — Generator Variants` (v0.12.0 — Procedural Lab and
+TPMS Volume — is documented and pending its post-merge release tag)
 
 [Getting started](docs/GETTING_STARTED.md) · [Gallery](docs/GALLERY.md) ·
 [Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md) ·

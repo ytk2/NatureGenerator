@@ -4,20 +4,112 @@ This history is maintained on the current development branch. Release tags are
 immutable recovery points; later documentation updates describe those releases
 without becoming part of their tagged commits.
 
-## Unreleased — Sprint 13 Generator Variants
+## v0.12.0 — Procedural Lab and TPMS Volume
 
-Development on `feature/generator-variants` adds immutable curated parameter
-configurations for Sponge, Coral, Rock, Bark, and Root, plus a generic Variant
-dropdown and Custom editing state. Variants flow through the existing Preview
-and OK request paths and do not alter generator algorithms. Names describe
-parameter configurations rather than biological or species realism.
+Consolidates the Sprint 14–43 work into a single release baseline. No generator
+or operator algorithm changed in this consolidation; it records history, add-in
+metadata, and stable-baseline documentation for the accumulated work. The
+`v0.12.0` tag is created on the merge commit after this documentation merges,
+per [RELEASING.md](RELEASING.md).
+
+### Nature Library presets and architecture
+
+The Rock generator was reworked into multi-scale boulder silhouettes with
+Roughness controlling broad form, facets, ridges, and surface breakup, and was
+factored into an immutable Rock Family architecture with separate Macro Shape,
+Facet Layout, and Surface Detail stages. Smooth, Weathered, Rugged, and River
+Stone were joined by Granite, Basalt, Broken Rock, and, later, Classic, Layered,
+Weathered, and River Rock, all produced through stage parameter tuning while
+preserving each earlier family's exact regression digest and deterministic
+watertight topology.
+
+A generic Preset Registry replaced Rock-specific Family presentation: immutable
+preset-to-Family definitions are composed in one application catalog, and
+Sponge, Coral, Bark, and Root were migrated onto it (Classic Sponge replaced the
+boundary-clipped sheet with a closed porous solid; Classic Coral and Classic
+Root added deterministic Seed-dependent variation). Two new presets were added:
+Bone, a curved variable-radius long-bone implicit solid with asymmetric rounded
+ends, and Crystal, an elongated irregular polygonal prism with a tapered
+termination. Every preset requires deterministic, watertight, manifold,
+single-component output. A renderer-neutral `GeneratedAsset` wrapper and a shared
+`NaturalMaterial` catalog (Asset Browser category and keyword metadata,
+standardized Form and Generation parameter groups) were added around the
+existing meshes without changing geometry.
+
+### Procedural Lab
+
+Procedural Lab is a separate Fusion command that adapts one selected solid or
+mesh into the existing immutable `TriangleMesh` and runs a registered operator
+pipeline, isolating the source geometry and Nature Library preview ownership. The
+operator set is: Pass Through (deterministic identity, proving Preview and Apply
+end to end), Noise Displacement (object-space fractal value noise along
+area-weighted normals), Subdivision (four-way midpoint split, levels 1–5, guarded
+by separate Preview and Apply face limits), Voronoi Surface (deterministic
+jittered lattice sites with distance-based boundary masks), Gyroid Surface (an
+analytical surface deformation with Period, signed Amplitude, Threshold, Band
+Width, phase, and Invert), and Smooth / Relax (deterministic two-pass Jacobi
+relaxation with optional boundary preservation). A three-slot Operator Stack runs
+active stages top to bottom with independent per-slot parameters, preserving the
+single-operator APIs. All operators route through MeshBody-only Preview and Apply
+and reject excessive work before allocation.
+
+Real Fusion acceptance on macOS was recorded for the Operator Stack: a
+Subdivision → Smooth / Relax stack on a Solid Body source produced a single
+replaced Preview with the source unchanged, Preserve Boundary and operator-order
+variations behaved as designed, and Apply inserted one permanent MeshBody with
+deterministic digests logged.
+
+### TPMS Volume
+
+TPMS Volume is a third independent Fusion command that samples an analytical
+triply periodic minimal surface field in a rectangular voxel domain and extracts
+an indexed surface through the existing marching-tetrahedra core. It began as a
+Gyroid volume reported honestly as open at the bounds, then gained metadata-driven
+Open and Cap boundary closure (watertight, manifold, consistently wound), Surface
+and Thickened wall modes driven by the analytical world-space gradient, and Draft
+/ Standard / Final Preview Quality with pre-allocation cost estimates and
+stage-level timings. The pipeline was generalized into a registry-driven TPMS
+family covering Gyroid, Schwarz P, Diamond, and Neovius, with explicit
+normalization and analytical gradients per type. Domain sizing offers Dimensions
+and Cell Count modes; a Samples per Cell resolution policy derives per-axis
+resolution from the resolved physical cell count alongside the default independent
+Resolution policy. An interactive UI organizes inputs into four native
+collapsible groups with enabled-by-default Auto Preview, request coalescing, and
+transactional Preview replacement. Distinct Preview and Apply sample limits are
+enforced before allocation, and Apply always regenerates at full resolution.
+
+Real Fusion acceptance on macOS was recorded for domain-bank retention and
+Preview generation (Sprint 40) and for the Samples per Cell policy: derived
+Preview and Apply resolutions, policy-specific value retention, full-resolution
+Apply, and oversized pre-allocation rejection were observed (Sprint 41).
+
+### Acceptance status and known limitations
+
+The TPMS Volume host-UI stabilization (Sprint 42 — active-bank synchronization
+and display-only Preview restoration after native group events) is implemented
+and unit-tested but has not completed its documented real Fusion manual
+acceptance. Its `TPMS_UI_TRACE` acceptance checklist
+(see [SPRINT42_DESIGN.md](SPRINT42_DESIGN.md)) is the remaining pre-tag gate and
+must pass on macOS before the `v0.12.0` tag is created. TPMS generation remains
+synchronous and MeshBody-only; Preview restoration depends on a previously cached
+successful mesh. Selected Body clipping, BRep conversion, remeshing, and print
+analysis remain future work. Preset names describe parameter configurations, not
+biological, species, or scientific realism.
+
+## v0.11.0 — Generator Variants
+
+Adds immutable curated parameter configurations for Sponge, Coral, Rock, Bark,
+and Root, plus a generic Variant dropdown and Custom editing state. Variants flow
+through the existing Preview and OK request paths and do not alter generator
+algorithms. Names describe parameter configurations rather than biological or
+species realism.
 
 Real Fusion acceptance on macOS verified one filtered Variant dropdown, named
 parameter application, explicit Preview and replacement, Custom transition
 after editing, Rock/Bark/Root switching, OK, Cancel, and clean event lifecycle.
 Visual checks covered Rock Smooth, Rock Rugged, Rock Custom, Bark Grooved, and
 Root Dense; they do not represent visual inspection of every Variant. Sprint 13
-remains unreleased pending merge and release tagging.
+is released as v0.11.0.
 
 ## v0.10.0 — Interactive Preview Foundation
 
