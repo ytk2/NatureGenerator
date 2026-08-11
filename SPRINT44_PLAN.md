@@ -32,4 +32,5 @@ existing tagged history.
 
 ## Status
 
-Planned.
+Implementation and automated validation are complete. The Sprint 42 TPMS manual
+acceptance and the post-merge v0.12.0 tag remain as release gates.

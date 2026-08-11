@@ -112,6 +112,12 @@ merged, and after the Sprint 42 manual acceptance gate above passes:
 3. Push the tag: `git push origin v0.12.0`.
 4. Record the merge-commit SHA, annotated tag object SHA, and confirmation that
    local and remote tags peel to the same `main` commit.
+5. Once the `v0.12.0` tag exists, make a follow-up commit on `main` that updates
+   the `README.md` and `ROADMAP.md` stable-baseline text from the current
+   "documented and pending its post-merge release tag" wording to state v0.12.0
+   as the released stable baseline. This tag-dependent edit is intentionally left
+   out of this PR so that no statement is untrue before the tag is created; it is
+   a documentation-only change and does not itself warrant a new tag.
 
 A GitHub Release page is out of scope and is created only if explicitly
 requested with release notes and assets ready.
