@@ -2,12 +2,16 @@
 
 ## Current Stable Baseline
 
-**v0.11.0 — Generator Variants**
+**v0.11.0 — Generator Variants** (released); **v0.12.0 — Procedural Lab and TPMS
+Volume** documented and pending its post-merge release tag.
 
-The immutable `v0.11.0` Git tag is the released source baseline. This roadmap is
-current main-branch documentation describing that baseline and future
-candidates; it is not part of the historical tagged commit unless viewed from
-that tag.
+The immutable `v0.11.0` Git tag is the last released source baseline. The
+Sprint 14–43 work is consolidated as the v0.12.0 release candidate; its
+annotated `v0.12.0` tag is created on the merge commit after this documentation
+merges, per [docs/RELEASING.md](docs/RELEASING.md), not on the sprint branch.
+This roadmap is current main-branch documentation describing those baselines and
+future candidates; it is not part of any historical tagged commit unless viewed
+from that tag.
 
 Completed:
 
